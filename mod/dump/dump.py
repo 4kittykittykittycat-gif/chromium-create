@@ -86,4 +86,8 @@ import shutil
 for f in [uni, srg, *have, *mc.glob("libraries/de/oceanlabs/mcp/mcp_config/*/*")]:
     if f.is_file(): (out / "in").mkdir(exist_ok=True); shutil.copy(f, out / "in" / f.name)
 for f in libs: (out / "libs").mkdir(exist_ok=True); shutil.copy(f, out / "libs" / f.name)
+for g in ("fmlcore", "javafmllanguage", "lowcodelanguage", "mclanguage"): shutil.copy(next(mc.glob(f"libraries/net/minecraftforge/{g}/*/*.jar")), out / "libs")
+for x in ("com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2", "org/teavm/teavm-jso/0.13.1/teavm-jso-0.13.1", "org/teavm/teavm-jso-apis/0.13.1/teavm-jso-apis-0.13.1", "org/teavm/teavm-interop/0.13.1/teavm-interop-0.13.1",
+          "org/jcraft/jorbis/0.0.17/jorbis-0.0.17", "ca/weblite/java-objc-bridge/1.1/java-objc-bridge-1.1", "org/teavm/teavm-classlib/0.13.1/teavm-classlib-0.13.1"):
+    get("https://repo1.maven.org/maven2/" + x + ".jar", out / "libs" / (x.split("/")[-1] + ".jar"))
 sys.exit(0 if n > 8000 else 1)
