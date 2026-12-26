@@ -6,7 +6,7 @@ on:
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
-      version: { description: "Game version", default: "1.20.4" }
+      version: { description: "Game version", default: "1.20.1" }
 
 permissions:
   contents: read
@@ -17,6 +17,7 @@ concurrency:
 
 jobs:
   compile:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[compile]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -26,7 +27,7 @@ jobs:
         env: { MESSAGE: "${{ github.event.head_commit.message }}", INPUT: "${{ inputs.version }}" }
         run: |
           v=${INPUT:-$(sed -n 's/.*version: \(1\.20[.0-9]*\).*/\1/p' <<< "$MESSAGE" | head -1)}
-          v=${v:-1.20.4}
+          v=${v:-1.20.1}
           [ -f "versions/$v/version.json" ]
           echo "GAME_VERSION=$v" >> "$GITHUB_ENV"
           echo "ORG_GRADLE_PROJECT_gameVersion=$v" >> "$GITHUB_ENV"

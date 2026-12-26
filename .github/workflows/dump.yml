@@ -1,0 +1,30 @@
+name: Dump the modded game
+on: { push: { branches: ["**"] }, workflow_dispatch: {} }
+permissions: { contents: write }
+jobs:
+  dump:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[dump]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "25" }
+      - run: python3 -I scripts/prepare_game.py 1.20.1 cache cache/game 2>&1 | grep -vE '^WARN|processed twice'
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null
+      - id: d
+        run: python3 -I mod/dump/dump.py cache/forge pack 2>&1 | tail -40
+        shell: bash -eo pipefail {0}
+      # Mojang's code never goes up readable, not even in a private repo: only the locked file
+      - if: always()
+        run: |
+          mkdir -p pack; cp -r cache/game pack/game; mkdir pack/dl; cp cache/client-mapped.jar pack/; cp -r cache/dl/* pack/dl/
+          mkdir up; tar c pack | zstd -10 -T0 | openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -out all.locked .github/keys/builds.pem
+          split -b 45m all.locked up/pack.; cd up; ls -l
+          git init -q; git config user.name build; git config user.email build@users.noreply.github.com
+          git config http.postBuffer 524288000
+          git remote add o "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"
+          n=0; git checkout -q --orphan pack
+          for f in pack.*; do git add "$f"; git commit -qm "part $f of ${GITHUB_SHA::7}"; git push -qf o pack; done
