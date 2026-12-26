@@ -13,11 +13,12 @@ for p in sorted(P.rglob("*.patch")):
     # imports and Forge's side markers would only get in the way: imports are put together again after the merge
     texts = [o.read_text(), (base / r).read_text(), (forge / r).read_text()]; imps = [re.findall(r"^import .*;$", t, re.M) for t in texts]
     texts = [re.sub(r"^[ \t]*@OnlyIn\(Dist\.CLIENT\)\n", "", re.sub(r"^import .*;\n", "", t, flags=re.M), flags=re.M) for t in texts]
+    texts = [re.sub(r"@org\.jetbrains\.annotations\.\w+ ?", "", t) for t in texts]
     texts = [re.sub(r"\n{2,}", "\n\n", t) for t in texts]
     t = tempfile.mkdtemp(); fs = [Path(t) / n for n in ("ours", "vanilla", "forge")]
     for f, x in zip(fs, texts): f.write_text(x)
     m = subprocess.run(["git", "merge-file", "-q", "--diff3", *map(str, fs)]); body = fs[0].read_text(); shutil.rmtree(t)
-    keep = [i for i in dict.fromkeys(imps[0] + imps[2]) if not (i in imps[1] and (i not in imps[0] or i not in imps[2])) and ".Dist;" not in i and ".OnlyIn;" not in i]
+    keep = [i for i in {i[:-1].split('.')[-1]: i for i in imps[1] + imps[0] + imps[2]}.values() if re.search(r"\b" + i[:-1].split(".")[-1] + r"\b", body) and ".Dist;" not in i and ".OnlyIn;" not in i]
     if "Dist." in body: keep.append("import net.minecraftforge.api.distmarker.Dist;")
     o.write_text(re.sub(r"^(package .*;\n)", lambda k: k[1] + "\n" + "\n".join(sorted(keep)) + "\n", body, count=1, flags=re.M))
     if m.returncode: bad.append((r, m.returncode))

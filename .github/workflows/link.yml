@@ -38,11 +38,13 @@ jobs:
         env: { MESSAGE: "${{ github.event.head_commit.message }}", INPUT: "${{ inputs.version }}" }
         run: |
           v=${INPUT:-$(sed -n 's/.*version: \(1\.20[.0-9]*\).*/\1/p' <<< "$MESSAGE" | head -1)}
-          v=${v:-1.20.4}
+          v=${v:-1.20.1}
           [ -f "versions/$v/version.json" ]
           echo "GAME_VERSION=$v" >> "$GITHUB_ENV"
           echo "ORG_GRADLE_PROJECT_gameVersion=$v" >> "$GITHUB_ENV"
       - run: bash ci/swap.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "25" }
       - uses: gradle/actions/setup-gradle@v4
@@ -55,7 +57,8 @@ jobs:
       - run: |
           set -o pipefail
           python3 -I scripts/prepare_game.py $GAME_VERSION cache cache/game 2>&1 | grep -vE '^WARN|processed twice'
-          python3 -I scripts/apply_patches.py $GAME_VERSION cache cache/game
+          mod/build.sh cache cache/mod
+          MOD_WORK=cache/mod python3 -I scripts/apply_patches.py $GAME_VERSION cache cache/game
           chmod +x gradlew
       - name: Link
         shell: bash {0}

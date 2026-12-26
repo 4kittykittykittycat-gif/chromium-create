@@ -17,6 +17,7 @@ dependencies {
 	api(project(":platform"))
 	// Mojang's own classes, without the ones we change (scripts/apply_patches.py)
 	api(files("libs/client-base.jar"))
+	api(fileTree("libs") { include("forge-*.jar") }) // only in a build with a mod
 
 	// The library list of this version, from Mojang's own version file
 	rootProject.file("versions/$gameVersion/libraries.txt").readLines().filter { it.isNotBlank() }.forEach { api(it) }

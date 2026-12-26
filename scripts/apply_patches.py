@@ -6,7 +6,7 @@ Usage: python3 -I scripts/apply_patches.py <version> <cache dir> <decompiled dir
 Only files with a patch or an overlay version are compiled again. Everything else stays exactly as
 Mojang compiled it, so decompiler mistakes can't change the game. Results are never committed.
 """
-import shutil, subprocess, sys, zipfile
+import os, shutil, subprocess, sys, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,7 +22,13 @@ from layers import info, our_files
 our_files(version, dst)
 for f in dst.rglob("*.java"):
     changed.add(f.relative_to(dst).as_posix()[:-5])
-for p in sorted(patches.rglob("*.patch")):
+mod = Path(os.environ["MOD_WORK"]).resolve() if os.environ.get("MOD_WORK") else None  # mod/build.sh made merged/ and modded.jar there
+if mod:
+    for tree in (ROOT / "mod/src", mod / "merged"):
+        for f in sorted(tree.rglob("*.java")):
+            rel = f.relative_to(tree).as_posix(); changed.add(rel[:-5]); t = dst / rel
+            t.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(f, t)
+for p in [] if mod else sorted(patches.rglob("*.patch")):
     rel = p.relative_to(patches).as_posix()[:-6]
     if rel[:-5] in changed:
         sys.exit(f"{rel} is in overlay/ and patches/")
@@ -55,9 +61,12 @@ build.write_text(t.replace('UPDATE = "1"', 'UPDATE = "' + "".join(c for c in (vd
 libs = game / "libs"
 libs.mkdir(exist_ok=True)
 kept = dropped = 0
-with zipfile.ZipFile(cache / "client-mapped.jar") as zi, zipfile.ZipFile(libs / "client-base.jar", "w", zipfile.ZIP_DEFLATED, compresslevel=1) as zo:
+if mod:
+    for n in ("fmlcore", "javafmllanguage", "fmlloader", "eventbus", "forgespi", "typetools", "mergetool", "core-3", "toml-3", "maven-artifact", "mixin-0", "modlauncher", "securejarhandler", "accesstransformers", "coremods", "unsafe"):
+        for f in (mod / "pack/libs").glob(n + "*.jar"): shutil.copyfile(f, libs / ("forge-" + f.name))
+with zipfile.ZipFile(mod / "modded.jar" if mod else cache / "client-mapped.jar") as zi, zipfile.ZipFile(libs / "client-base.jar", "w", zipfile.ZIP_DEFLATED, compresslevel=1) as zo:
     for i in zi.infolist():
-        if i.filename.endswith(".class") and i.filename.startswith(("net/minecraft/", "com/mojang/")):
+        if i.filename.endswith(".class") and (mod or i.filename.startswith(("net/minecraft/", "com/mojang/"))):
             if i.filename[:-6].split("$")[0] in changed:
                 dropped += 1
             else:
