@@ -27,7 +27,7 @@ uni = get(base + "-universal.jar", cache / "forge-universal.jar")
 ver = f"{MC}-forge-{FORGE}"
 if not (mc / "versions" / ver / f"{ver}.json").exists():
     subprocess.run(["java", "-jar", inst, "--installClient", mc], check=True, cwd=cache)
-fj = json.loads((mc / "versions" / ver / f"{ver}.json").read_text()); vj = json.loads((mc / "versions" / MC / f"{MC}.json").read_text())
+fj = json.loads((mc / "versions" / ver / f"{ver}.json").read_text()); v = json.loads((HERE.parent.parent / "versions" / MC / "version.json").read_text()); vj = json.loads(get(v["manifest"], cache / "vanilla.json", v["manifestSha1"]).read_text())
 libs = []
 def allowed(l):
     r = l.get("rules"); ok = not r

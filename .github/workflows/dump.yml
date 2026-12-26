@@ -13,7 +13,7 @@ jobs:
       - run: python3 -I scripts/prepare_game.py 1.20.1 cache cache/game 2>&1 | grep -vE '^WARN|processed twice'
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null
+      - run: sudo apt-get update -q >/dev/null; sudo apt-get install -yq pigz xvfb libgl1-mesa-dri libglx-mesa0 >/dev/null
       - id: d
         run: python3 -I mod/dump/dump.py cache/forge pack 2>&1 | tail -40
         shell: bash -eo pipefail {0}
@@ -21,7 +21,7 @@ jobs:
       - if: always()
         run: |
           mkdir -p pack; cp -r cache/game pack/game; mkdir pack/dl; cp cache/client-mapped.jar pack/; cp -r cache/dl/* pack/dl/
-          mkdir up; tar c pack | zstd -10 -T0 | openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -out all.locked .github/keys/builds.pem
+          mkdir up; tar c pack | pigz -6 | openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -out all.locked .github/keys/builds.pem
           split -b 45m all.locked up/pack.; cd up; ls -l
           git init -q; git config user.name build; git config user.email build@users.noreply.github.com
           git config http.postBuffer 524288000
