@@ -60,7 +60,7 @@ def scan(b, deep=0):
             if n.endswith(".class") and "META-INF" not in n and "-info" not in n: names.add(n[:-6].replace("/", "."))
             if n.endswith(".jar") and deep < 3: scan(io.BytesIO(z.read(n)), deep + 1)
 srg = next(mc.glob(f"libraries/net/minecraft/client/*/client-*-srg.jar"))
-for f in [srg, uni, *have]: scan(f)
+for f in [srg, uni, *have, *mc.glob('libraries/net/minecraftforge/forge/*/*-client.jar')]: scan(f)  # the last one has the classes Forge adds to the game
 for f in libs:
     if "fmlcore" in f.name or "javafmllanguage" in f.name or "lowcodelanguage" in f.name or "mclanguage" in f.name: scan(f)
 lst = cache / "names.txt"; lst.write_text("\n".join(sorted(names)))
