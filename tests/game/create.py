@@ -98,7 +98,7 @@ OWN = [
 def pull(g, x, y, z):
     """Flips a lever with a real click. Tries places around it until the crosshair is on it."""
     for dx, dy, dz in ((0, 0, -2), (0, 0, 2), (2, 0, 0), (-2, 0, 0), (0, 1, -2), (0, 1, 2), (2, 1, 0), (-2, 1, 0), (0, 1, 0), (0, -2, -1), (1, -1, -2)):
-        g.command(f"/tp @s {x + dx}.5 {y + dy - 1} {z + dz}.5 facing {x}.5 {y}.4 {z}.5")
+        g.command(f"/execute anchored eyes run tp @s {x + dx}.5 {y + dy - 1} {z + dz}.5 facing {x}.5 {y}.2 {z}.5")  # without "anchored" the feet look there
         g.pg.wait_for_timeout(1200)
         if g.state()["world"]["hit"].startswith("lever"):
             P.use(g)
@@ -141,27 +141,45 @@ def t_machines(g):
 
 
 def t_ponder(g):
-    """Create's own menu and the Ponder animations."""
+    """Create's own menu and the Ponder animations, from the pause menu."""
     check = P.check
     g.menu()
+    P.new_world(g, "Ponder")
+    g.pg.wait_for_timeout(3000)
+    g.key("Escape")
+    g.screen("PauseScreen", 20)
     g.click("", "OpenCreateMenuButton")
     g.screen("CreateMainMenuScreen", 60)
     g.pg.wait_for_timeout(1500)
-    g.shot("create-menu")
     g.click("Ponder")
     s = g.until("Ponder", lambda s: "Ponder" in s["screen"], 60)
     g.pg.wait_for_timeout(2500)
     g.shot("ponder-index")
-    print("    ", s["screen"], [(w["type"], w["x"], w["y"]) for w in g.state()["widgets"]][:8], flush=True)
-    kinds = [w["type"] for w in g.state()["widgets"] if "PonderButton" in w["type"]]
-    if kinds:
-        g.click("", "PonderButton")
+    s = g.state()
+    print("    ", s["screen"], [(w["type"], w["text"], w["x"], w["y"]) for w in s["widgets"]][:12], flush=True)
+    for n in (0, 9, 30):
+        buttons = [w for w in g.state()["widgets"] if "PonderButton" in w["type"]]
+        if n >= len(buttons):
+            break
+        w = buttons[n]
+        x, y = g.point(g.state(), w["x"] + w["w"] / 2, w["y"] + w["h"] / 2)
+        g.move(x, y, steps=3)
+        g.pg.wait_for_timeout(300)
+        g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
         g.pg.wait_for_timeout(9000)
-        g.shot("ponder")
+        g.shot(f"ponder{n}")
         s = g.state()
-        check("Ponder opens", "Ponder" in s["screen"], f"{s['screen']}, {s['fps']} fps")
-        g.pg.wait_for_timeout(12000)
-        g.shot("ponder-later")
+        check(f"Ponder scene {n} plays", s["screen"].startswith("PonderUI"), f"{s['screen']}, {s['fps']} fps")
+        g.key("Escape")
+        g.pg.wait_for_timeout(1500)
+        if "Index" not in g.state()["screen"]:
+            break
+    for _ in range(4):
+        if g.state()["screen"] in ("", "PauseScreen"):
+            break
+        g.key("Escape")
+        g.pg.wait_for_timeout(700)
+    check("Ponder closes", g.state()["screen"] in ("", "PauseScreen"), g.state()["screen"])
 
 
 def t_guest(g):
@@ -188,6 +206,39 @@ def t_guest(g):
     for _ in range(3):
         if g.state()["screen"]:
             g.key("Escape")
+    # and a player with the mod: the same game a second time
+    for c in ("/time set 2000", "/fill 90 199 90 110 199 110 smooth_stone", "/tp @s 100.5 200 96.5 0 15"):
+        g.command(c)
+        g.pg.wait_for_timeout(700)
+    for line in BUILD.splitlines()[1:]:
+        g.command(at(line))
+    ctx = g.ctx.browser.new_context(viewport={"width": P.W, "height": P.H})
+    ctx.route(lambda u: not u.startswith(("http://127.0.0.1:", "ws://127.0.0.1:", "data:", "blob:", "file:")), lambda r: r.abort())
+    ctx.expose_function("__outside", lambda host: None)
+    ctx.add_init_script(P.SOCKETS)
+    ctx.add_init_script("localStorage.setItem('eaglercraftonline.wisp.url', 'ws://127.0.0.1:8124/'); localStorage.setItem('wispcraft_wispurl', 'ws://127.0.0.1:8124/');")
+    h = P.Game(ctx, "guest-two")
+    h.menu()
+    h.click("Multiplayer")
+    h.screen("JoinMultiplayerScreen", 60)
+    P.add_server(h, "The realm", "realm.example.com:25570")
+    h.pg.wait_for_timeout(5000)
+    h.click("The realm")
+    h.click("Join Server")
+    P.enter(h, 240)
+    check("Create: a player with the mod joins the realm", True)
+    h.pg.wait_for_timeout(4000)
+    h.command("/register secret123 secret123")
+    h.pg.wait_for_timeout(3000)
+    name = h.state()["name"]
+    g.command(f"/tp {name} 100.5 200 95.5 0 15")
+    h.pg.wait_for_timeout(9000)
+    h.shot("sees")
+    w = h.state()["world"]
+    check("Create: the guest is brought to the machines", abs(w["x"] - 100.5) < 3 and abs(w["z"] - 95.5) < 3, f"{w['x']:.1f} {w['y']:.1f} {w['z']:.1f}")
+    g.shot("host-sees-guest")
+    P.leave(h)
+    ctx.close()
     P.leave(g)
 
 

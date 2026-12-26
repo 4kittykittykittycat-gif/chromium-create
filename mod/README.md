@@ -9,14 +9,27 @@ Type check in seconds: `mod/source.sh`, `mod/merge.py`, `mod/resolve.py`, `mod/c
 
 | Step | State |
 |---|---|
-| Classes from the real Forge + Create, mixins already in them | done, 12,232 classes |
-| Our 85 patches merged into Forge's version | done, 0 compile errors |
-| First link for the browser | ran, 71 different problems (run 52001750534) |
-| Own mod loader in `mod/src` (ModList, ModLoader, FML contexts, EventBus, configs, FMLLoader, FMLPaths) | next |
-| `addListener(X::y)`: the event's class has to be written into the call at build time (no TypeTools in a browser) | next |
-| `@SubscribeEvent` classes: build a list instead of searching for annotations | next |
-| Flywheel: switch its GL backends off, Create then draws without them | next |
-| log4j, Cleaner, ServiceLoader (Catnip) stand-ins | next |
-| Menu, world, machines, trains, Ponder, saving | open |
-| Servers and Realms: a realm says which mod it needs, players without it get told | open |
-| Credits: Create (MIT), Forge (LGPL-2.1), Flywheel, Ponder, Registrate | open |
+| Real Forge + Create classes, our patches merged in | done |
+| Own mod loader for the browser (`src/`), listeners written down at build time (`Weave.java`) | done |
+| Builds for the browser, title screen | done |
+| World, machines, saving, reload | tested in Chrome (`tests/game/create.py`) |
+| Create's own test buildings, Ponder, realm guests | being tested |
+| Trains with a player, a real server, a modded guest in a realm | open |
+
+Good to know:
+
+- Flywheel's GPU code is off: Create draws its machines the slower, ordinary way.
+- The page and the world's worker are two programs. Forge's handshake runs between them as if the world were a server.
+- A realm says `1.20.1-Create`. Players without the mod are sent away with a message.
+- Worlds and settings are kept apart from the ordinary 1.20.1.
+
+## Credits
+
+| What | By | Licence |
+|---|---|---|
+| Create 6.0.8 | simibubi and the Create team | Code MIT. Art, models and sounds: all rights reserved, so a build with them may not be given out without the team's permission |
+| Flywheel, Ponder, Catnip | Engine Room, the Create team | MIT |
+| Registrate | tterrag | MPL-2.0 |
+| Minecraft Forge 47.4.0 | Forge Development LLC and contributors | LGPL-2.1 |
+
+Files in `src/net/minecraftforge` replace parts of Forge's loader and fall under LGPL-2.1.
