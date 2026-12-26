@@ -16,7 +16,7 @@ public class Weave implements Opcodes {
     static final Set<String> DEV = Set.of("net/minecraftforge/data/event/GatherDataEvent", "net/minecraftforge/event/RegisterGameTestsEvent");
     /** Methods that do nothing here (class or class.method): data generator, other mods' maps, reports about jars. */
     static final Set<String> EMPTY = Set.of("com/tterrag/registrate/AbstractRegistrate.genData", "com/simibubi/create/compat/trainmap/XaeroTrainMap", "com/simibubi/create/compat/trainmap/JourneyTrainMap",
-        "com/simibubi/create/compat/trainmap/FTBChunksTrainMap", "net/minecraftforge/logging/CrashReportAnalyser", "net/minecraftforge/gametest/ForgeGameTestHooks", "com/simibubi/create/compat/pojav/PojavChecker",
+        "com/simibubi/create/compat/trainmap/FTBChunksTrainMap", "net/minecraftforge/logging/CrashReportAnalyser", "net/minecraftforge/gametest/ForgeGameTestHooks", "com/simibubi/create/compat/pojav/PojavChecker", "net/minecraftforge/common/UsernameCache",
         "com/simibubi/create/content/equipment/armor/TrimmableArmorModelGenerator", "com/simibubi/create/compat/betterend/BetterEndPortalCompat", "dev/engine_room/flywheel/impl/compat/OptifineCompat");
     static final List<String> log = new ArrayList<>();
     record Sub(String owner, MethodNode m, String event, String prio, boolean canceled, String generic) { }
