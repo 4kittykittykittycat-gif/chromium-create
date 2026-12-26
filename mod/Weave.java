@@ -135,6 +135,8 @@ public class Weave implements Opcodes {
         }
         if (c.name.equals("net/minecraftforge/server/ServerLifecycleHooks")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions) if (i instanceof LdcInsnNode l && l.cst instanceof String t && t.startsWith("This server has mods that require Forge"))
             l.cst = "This realm needs the Create mod. Join it with Eaglercraft Online 1.20.1 Create.";
+        // our pause menu has no "Give Feedback" row, where Create puts its button: next to "Options..." then
+        if (c.name.equals("com/simibubi/create/infrastructure/gui/OpenCreateMenuButton$MenuRows")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions) if (i instanceof LdcInsnNode l && "menu.sendFeedback".equals(l.cst)) l.cst = "menu.options";
         // the diving helmet asks "can this Forge refill air" with a method handle. This Forge can.
         if (c.name.equals("com/simibubi/create/content/equipment/armor/DivingHelmetItem")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) {
             if (i instanceof MethodInsnNode s && s.name.equals("findVirtual")) m.instructions.set(i, new MethodInsnNode(INVOKESTATIC, "chromiummod/Bus", "none", "(Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/invoke/MethodHandle;"));

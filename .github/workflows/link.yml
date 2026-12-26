@@ -121,7 +121,7 @@ jobs:
       # pictures and, with [keep], the finished file. Locked like the dump: nobody else can open them
       - name: Hand over
         if: always()
-        env: { B: "${{ matrix.part == 2 && 'out2' || 'out' }}" }
+        env: { B: "${{ matrix.part == 2 && 'out2' || 'out' }}${{ github.ref_name != 'main' && '-full' || '' }}" }
         run: |
           mkdir -p over up; cp -r test-out over/ 2>/dev/null || true
           [[ "${{ contains(github.event.head_commit.message, '[keep]') && matrix.part == 1 }}" == true ]] && cp web/dist/Eaglercraft-Online-*.html over/ || true

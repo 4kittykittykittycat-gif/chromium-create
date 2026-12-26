@@ -97,8 +97,8 @@ OWN = [
 
 def pull(g, x, y, z):
     """Flips a lever with a real click. Tries places around it until the crosshair is on it."""
-    for dx, dy, dz in ((0, 0, -2), (0, 0, 2), (2, 0, 0), (-2, 0, 0), (0, 1, -2), (0, 1, 2), (2, 1, 0), (-2, 1, 0), (0, 1, 0), (0, -2, -1), (1, -1, -2)):
-        g.command(f"/execute anchored eyes run tp @s {x + dx}.5 {y + dy - 1} {z + dz}.5 facing {x}.5 {y}.2 {z}.5")  # without "anchored" the feet look there
+    for up, dx, dy, dz in [(u, *d) for u in (2, 5) for d in ((0, 0, -2), (0, 0, 2), (2, 0, 0), (-2, 0, 0), (0, 1, -2), (0, 1, 2), (2, 1, 0), (-2, 1, 0), (0, 1, 0), (0, -2, -1), (1, -1, -2))]:
+        g.command(f"/execute anchored eyes run tp @s {x + dx}.5 {y + dy - 1} {z + dz}.5 facing {x}.5 {y}.{up} {z}.5")  # without "anchored" the feet look there
         g.pg.wait_for_timeout(1200)
         if g.state()["world"]["hit"].startswith("lever"):
             P.use(g)
@@ -242,4 +242,90 @@ def t_guest(g):
     P.leave(g)
 
 
-TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest}
+def icon(g, kind, n=0):
+    """Clicks a button without text."""
+    s = g.state()
+    w = [w for w in s["widgets"] if kind in w["type"]][n]
+    x, y = g.point(s, w["x"] + w["w"] / 2, w["y"] + w["h"] / 2)
+    g.move(x, y, steps=3)
+    g.pg.wait_for_timeout(250)
+    g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
+    g.pg.wait_for_timeout(600)
+
+
+def t_train(g):
+    """Track, station, bogey and controls become a train through the station's screens, and a player drives it."""
+    check = P.check
+    g.menu()
+    P.new_world(g, "Train")
+    g.pg.wait_for_timeout(3000)
+    for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/time set 2000", "/fill 94 199 90 108 199 180 smooth_stone", "/tp @s 104 200 107 90 30", "/fill 100 200 92 100 200 178 create:track[shape=zo]"):
+        g.command(c)
+        g.pg.wait_for_timeout(700)
+    g.command("/setblock 102 200 110 create:track_station{TargetTrack:{X:-2,Y:0,Z:0},TargetDirection:1b,Ortho:0b}")
+    g.pg.wait_for_timeout(3000)
+    g.shot("station")
+
+    def station():
+        g.command("/execute anchored eyes run tp @s 104.5 200 110.5 facing 102.5 200.6 110.5")
+        g.pg.wait_for_timeout(1500)
+        print("     looking at", g.state()["world"]["hit"], flush=True)
+        P.use(g)
+
+    station()
+    s = g.until("the station's screen", lambda s: s["screen"] in ("StationScreen", "AssemblyScreen"), 30)
+    g.shot("station-screen")
+    check("Create: the station's screen opens", True, s["screen"])
+    icon(g, "WideIconButton")
+    g.screen("AssemblyScreen", 30)
+    g.pg.wait_for_timeout(1500)
+    g.shot("assembly")
+    g.key("Escape")
+    # one carriage on each side: which one counts depends on the direction of the station
+    for z, look in ((111, "south"), (109, "north")):
+        g.command(f"/setblock 100 201 {z} create:small_bogey[axis=z]")
+        g.command(f"/setblock 100 202 {z} create:controls[facing={look}]")
+    g.pg.wait_for_timeout(1500)
+    made = ""
+    for turn in range(2):
+        station()
+        g.screen("AssemblyScreen", 30)
+        g.pg.wait_for_timeout(2500)
+        g.shot("assembly-ready")
+        icon(g, "WideIconButton")
+        g.pg.wait_for_timeout(3000)
+        g.shot("assembled")
+        for _ in range(3):
+            if g.state()["screen"]:
+                g.key("Escape")
+        made = ask(g, "/data get entity @e[type=create:carriage_contraption,limit=1] Pos", r"\[.*d", 16)
+        if made:
+            break
+        for z, look in ((111, "north"), (109, "south")):
+            g.command(f"/setblock 100 202 {z} air")
+            g.command(f"/setblock 100 202 {z} create:controls[facing={look}]")
+    if not check("Create: a train is put together", made, made):
+        print("    ", g.state()["chat"][:6])
+        return
+    z = float(re.findall(r"(-?[\d.]+)d", made)[2])
+    g.command(f"/execute anchored eyes run tp @s 102.5 201 {z:.1f} facing 100.5 202.4 {z:.1f}")
+    g.pg.wait_for_timeout(1500)
+    P.use(g)
+    g.shot("driving")
+    for k in "ws":
+        g.key(k, 5000)
+        g.pg.wait_for_timeout(500)
+        g.shot("driven-" + k)
+        now = ask(g, "/data get entity @e[type=create:carriage_contraption,limit=1] Pos", r"\[.*d", 16)
+        far = abs(float(re.findall(r"(-?[\d.]+)d", now)[2]) - z) if now else 0
+        if far > 2:
+            break
+    check("Create: a player drives the train", far > 2, f"{far:.1f} blocks")
+    P.leave(g)
+    P.open_world(g, "Train")
+    a = ask(g, "/data get entity @e[type=create:carriage_contraption,limit=1] Pos", r"\[.*d", 40)
+    check("Create: the train is still there after closing the world", a, a)
+    P.leave(g)
+
+
+TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest, "train": t_train}
