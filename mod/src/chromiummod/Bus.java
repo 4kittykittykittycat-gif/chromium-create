@@ -49,4 +49,21 @@ public final class Bus {
 	public static void addGenericListener(IEventBus b, Class g, EventPriority p, boolean canceled, Consumer c, Class type) {
 		b.addGenericListener(g, p, canceled, type, c);
 	}
+
+	/** AtomicReference.compareAndExchange, which TeaVM doesn't have. Returns what was there before. */
+	public static Object exchange(java.util.concurrent.atomic.AtomicReference r, Object expected, Object value) {
+		Object old = r.get();
+		if (old == expected) {
+			r.set(value);
+		}
+		return old;
+	}
+
+	public static java.lang.invoke.MethodHandle none(Object lookup, Class c, String name, Object type) {
+		return null;
+	}
+
+	public static void refillAir(Object unused, net.minecraftforge.event.entity.living.LivingBreatheEvent e, boolean can) {
+		e.setCanRefillAir(can);
+	}
 }

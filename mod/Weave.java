@@ -16,7 +16,8 @@ public class Weave implements Opcodes {
     static final Set<String> DEV = Set.of("net/minecraftforge/data/event/GatherDataEvent", "net/minecraftforge/event/RegisterGameTestsEvent");
     /** Methods that do nothing here (class or class.method): data generator, other mods' maps, reports about jars. */
     static final Set<String> EMPTY = Set.of("com/tterrag/registrate/AbstractRegistrate.genData", "com/simibubi/create/compat/trainmap/XaeroTrainMap", "com/simibubi/create/compat/trainmap/JourneyTrainMap",
-        "com/simibubi/create/compat/trainmap/FTBChunksTrainMap", "net/minecraftforge/logging/CrashReportAnalyser", "net/minecraftforge/gametest/ForgeGameTestHooks", "com/simibubi/create/compat/pojav/PojavChecker");
+        "com/simibubi/create/compat/trainmap/FTBChunksTrainMap", "net/minecraftforge/logging/CrashReportAnalyser", "net/minecraftforge/gametest/ForgeGameTestHooks", "com/simibubi/create/compat/pojav/PojavChecker",
+        "com/simibubi/create/content/equipment/armor/TrimmableArmorModelGenerator", "com/simibubi/create/compat/betterend/BetterEndPortalCompat", "dev/engine_room/flywheel/impl/compat/OptifineCompat");
     static final List<String> log = new ArrayList<>();
     record Sub(String owner, MethodNode m, String event, String prio, boolean canceled, String generic) { }
     record Auto(String mod, String owner, boolean client, boolean server, boolean own) { }
@@ -107,6 +108,19 @@ public class Weave implements Opcodes {
         String caller = CALLER.get(c.name);
         for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) if (i instanceof MethodInsnNode s && s.owner.equals("chromiummod/StackWalker") && s.name.equals("getCallerClass")) {
             if (caller == null) throw new IllegalStateException("caller of " + c.name); m.instructions.insertBefore(i, new InsnNode(POP)); m.instructions.set(i, new LdcInsnNode(Type.getObjectType(caller)));
+        }
+        for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) if (i instanceof MethodInsnNode s) {
+            if (s.name.equals("isMemoryConnection") && c.name.startsWith("net/minecraftforge/")) m.instructions.set(i, new MethodInsnNode(INVOKESTATIC, "chromiummod/Side", "together", "(Lnet/minecraft/network/Connection;)Z"));
+            if (s.name.equals("parallelStream")) s.name = "stream"; // one thread
+            if (s.name.equals("compareAndExchangeRelease")) m.instructions.set(i, new MethodInsnNode(INVOKESTATIC, "chromiummod/Bus", "exchange", "(Ljava/util/concurrent/atomic/AtomicReference;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"));
+        }
+        if (c.name.equals("net/minecraftforge/server/ServerLifecycleHooks")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions) if (i instanceof LdcInsnNode l && l.cst instanceof String t && t.startsWith("This server has mods that require Forge"))
+            l.cst = "This realm needs the Create mod. Join it with Eaglercraft Online 1.20.1 Create.";
+        // the diving helmet asks "can this Forge refill air" with a method handle. This Forge can.
+        if (c.name.equals("com/simibubi/create/content/equipment/armor/DivingHelmetItem")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) {
+            if (i instanceof MethodInsnNode s && s.name.equals("findVirtual")) m.instructions.set(i, new MethodInsnNode(INVOKESTATIC, "chromiummod/Bus", "none", "(Ljava/lang/Object;Ljava/lang/Class;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/invoke/MethodHandle;"));
+            if (i instanceof MethodInsnNode s && s.name.equals("invokeExact")) m.instructions.set(i, new MethodInsnNode(INVOKESTATIC, "chromiummod/Bus", "refillAir", "(Ljava/lang/Object;Lnet/minecraftforge/event/entity/living/LivingBreatheEvent;Z)V"));
+            if (i instanceof FieldInsnNode f && f.getOpcode() == GETSTATIC && f.name.equals("setCanRefillAirHandle")) m.instructions.set(i, new LdcInsnNode(""));
         }
         String RO = "net/minecraftforge/registries/RegistryObject", RE = "com/tterrag/registrate/util/entry/RegistryEntry", ONE = "com/tterrag/registrate/util/OneTimeEventReceiver", SPEC = "net/minecraftforge/common/ForgeConfigSpec";
         if (c.name.equals(RO)) for (var m : c.methods) if (m.name.equals("empty") || m.name.equals("updateReference")) m.access = m.access & ~(ACC_PRIVATE | ACC_PROTECTED) | ACC_PUBLIC;

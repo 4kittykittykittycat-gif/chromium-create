@@ -20,6 +20,8 @@ changed, bad = set(), 0
 sys.path.insert(0, str(ROOT / "scripts"))
 from layers import info, our_files
 our_files(version, dst)
+if os.environ.get("MOD_WORK"):
+    subprocess.run([sys.executable, "-I", ROOT / "mod/browser.py", dst], check=True)
 for f in dst.rglob("*.java"):
     changed.add(f.relative_to(dst).as_posix()[:-5])
 mod = Path(os.environ["MOD_WORK"]).resolve() if os.environ.get("MOD_WORK") else None  # mod/build.sh made merged/ and modded.jar there
@@ -45,11 +47,12 @@ root = version
 while info(root).get("base"):
     root = info(root)["base"]
 changed.update(x.strip() for x in (ROOT / "versions" / root / "replaced.txt").read_text().splitlines() if x.strip() and x[0] != "#")
+own = version + "_create" if mod else version  # worlds, settings and packs of the build with the mod are its own
 # the browser layer keeps the storage of every version apart (only in this checkout: the repo has 1.20.4)
 support = ROOT / "shared/teavm-compat/src/main/java/chromium/jdkx/support/GameVersion.java"
-support.write_text(support.read_text().replace('ID = "1.20.4"', f'ID = "{version}"'))
+support.write_text(support.read_text().replace('ID = "1.20.4"', f'ID = "{own}"'))
 storage = ROOT / "shared/platform-teavm/src/main/java/net/lax1dude/eaglercraft/v1_8/internal/teavm"
-for name, old, new in (("IndexedDBFilesystem", "PlatformFilesystem_1_20_4_", "PlatformFilesystem_" + version.replace(".", "_") + "_"), ("ClientMain", "Online 1.20.4", "Online " + version)):
+for name, old, new in (("IndexedDBFilesystem", "PlatformFilesystem_1_20_4_", "PlatformFilesystem_" + own.replace(".", "_") + "_"), ("ClientMain", "Online 1.20.4", "Online " + version + (" Create" if mod else ""))):
     t = (storage / (name + ".java")).read_text()
     assert old in t, name
     (storage / (name + ".java")).write_text(t.replace(old, new))
@@ -57,7 +60,7 @@ for name, old, new in (("IndexedDBFilesystem", "PlatformFilesystem_1_20_4_", "Pl
 build = dst / "eaglercraftonline/EaglercraftOnlineBuild.java"
 t = build.read_text()
 assert 'UPDATE = "1"' in t
-build.write_text(t.replace('UPDATE = "1"', 'UPDATE = "' + "".join(c for c in (vdir / "VERSION").read_text() if c.isdigit()) + '"'))
+build.write_text(t.replace('UPDATE = "1"', 'UPDATE = "' + "".join(c for c in (ROOT / "mod/VERSION" if mod else vdir / "VERSION").read_text() if c.isdigit()) + '"'))
 libs = game / "libs"
 libs.mkdir(exist_ok=True)
 kept = dropped = 0

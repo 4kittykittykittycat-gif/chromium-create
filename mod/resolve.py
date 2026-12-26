@@ -43,3 +43,4 @@ edit('net/minecraft/world/level/block/WeatheringCopper.java', ('() -> ImmutableB
     ('Blocks.OXIDIZED_CUT_COPPER_STAIRS)\n\t\t\t.build()', 'Blocks.OXIDIZED_CUT_COPPER_STAIRS)\n\t\t\t.build())'))
 edit('net/minecraft/client/Minecraft.java', ('protected int missTime;', 'public int missTime;'))
 edit('net/minecraft/client/gui/Gui.java', ('protected int toolHighlightTimer;', 'public int toolHighlightTimer;'))
+edit('net/minecraft/network/Connection.java', ('private Consumer<Connection> activationHandler', 'public Consumer<Connection> activationHandler'))

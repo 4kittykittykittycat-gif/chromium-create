@@ -10,4 +10,9 @@ public final class Side {
 	public static Dist dist() {
 		return worker ? Dist.DEDICATED_SERVER : Dist.CLIENT;
 	}
+
+	/** Both ends of a connection in one program share the blocks, items and settings. Page and worker don't, although it is one world in one browser. */
+	public static boolean together(net.minecraft.network.Connection c) {
+		return !worker && c.isMemoryConnection();
+	}
 }

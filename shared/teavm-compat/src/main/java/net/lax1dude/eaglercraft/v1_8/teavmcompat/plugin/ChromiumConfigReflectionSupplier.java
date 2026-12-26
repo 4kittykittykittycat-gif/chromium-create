@@ -56,6 +56,7 @@ public class ChromiumConfigReflectionSupplier implements ReflectionSupplier {
     }
 
     private static boolean compute(ReflectionContext context, String className) {
+        if (className.startsWith("net.minecraftforge.network.HandshakeMessages$")) return true; // made with newInstance()
         if (skipped(className)) return false;
         ClassReader cls = context.getClassSource().get(className);
         if (cls == null) return false;

@@ -47,6 +47,7 @@ final class WorldWorkerMain {
 
 	private static void run(String files) {
 		try {
+			chromiummod.Side.worker = true; // first: Forge asks early which side this is
 			System.setProperty("eagler.hosted", "true");
 			System.setProperty("io.netty.allocator.type", "unpooled");
 			// these two, because the game puts others in their place that send everything back to the log
@@ -62,10 +63,11 @@ final class WorldWorkerMain {
 				entries[i] = new EPKFileEntry(p[0], p.length > 1 ? p[1] : "");
 			}
 			PlatformRuntime.populateWorkerAssets(entries);
-			PlatformRuntime.getAssetsMapTeaVM().keySet().removeIf(name -> name.startsWith("assets/") && !name.startsWith("assets/minecraft/lang/en_us"));
+			PlatformRuntime.getAssetsMapTeaVM().keySet().removeIf(name -> (name.startsWith("assets/") || name.startsWith("mod-") && name.contains("/assets/")) && !name.contains("/lang/en_us"));
 			EaglerHosted.webAssetMapSupplier = PlatformRuntime::getAssetsMapTeaVM;
 			SharedConstants.tryDetectVersion();
 			Bootstrap.bootStrap();
+			net.minecraftforge.server.loading.ServerModLoader.load();
 			WorldHost.run();
 		} catch (Throwable t) {
 			t.printStackTrace();
