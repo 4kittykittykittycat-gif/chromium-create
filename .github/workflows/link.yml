@@ -54,6 +54,8 @@ jobs:
           key: dl-${{ env.GAME_VERSION }}-${{ hashFiles('scripts/prepare_game.py', format('versions/{0}/version.json', env.GAME_VERSION)) }}
       - uses: actions/cache@v4
         with: { path: cache/sounds, key: "sounds-${{ env.GAME_VERSION }}-q0" }
+      - uses: actions/cache@v4
+        with: { path: cache/mod/pack, key: "pack-${{ hashFiles('mod/dump/**', 'mod/mod.json', 'mod/names.py') }}" }
       - run: |
           set -o pipefail
           python3 -I scripts/prepare_game.py $GAME_VERSION cache cache/game 2>&1 | grep -vE '^WARN|processed twice'

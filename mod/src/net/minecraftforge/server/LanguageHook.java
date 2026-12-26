@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.server.MinecraftServer;
 import net.minecraftforge.common.ForgeI18n;
@@ -24,13 +25,28 @@ public class LanguageHook {
 		}
 	}
 
+	/** "%2$d" and "%.1f" become "%2$s" and "%s". By hand: TeaVM's replaceAll stops at a group that isn't there. */
+	private static String plain(String text) {
+		if (text.indexOf('%') < 0) {
+			return text;
+		}
+		Matcher m = NUMBERS.matcher(text);
+		StringBuilder b = new StringBuilder();
+		int at = 0;
+		while (m.find()) {
+			b.append(text, at, m.start()).append('%').append(m.group(1) == null ? "" : m.group(1)).append('s');
+			at = m.end();
+		}
+		return b.append(text, at, text.length()).toString();
+	}
+
 	private static void load(String... files) {
 		texts = new HashMap<>(9000);
 		for (String f : files) {
 			byte[] b = ModPack.raw(f);
 			if (b != null) {
 				JsonParser.parseString(new String(b, StandardCharsets.UTF_8)).getAsJsonObject().entrySet()
-						.forEach(e -> texts.put(e.getKey(), NUMBERS.matcher(e.getValue().getAsString()).replaceAll("%$1s")));
+						.forEach(e -> texts.put(e.getKey(), plain(e.getValue().getAsString())));
 			}
 		}
 		TABLES.forEach(t -> t.putAll(texts));
