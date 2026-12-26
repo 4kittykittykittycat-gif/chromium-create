@@ -17,6 +17,9 @@ public class Weave implements Opcodes {
     /** Methods that do nothing here (class or class.method): data generator, other mods' maps, reports about jars. */
     static final Set<String> EMPTY = Set.of("com/tterrag/registrate/AbstractRegistrate.genData", "com/simibubi/create/compat/trainmap/XaeroTrainMap", "com/simibubi/create/compat/trainmap/JourneyTrainMap",
         "com/simibubi/create/compat/trainmap/FTBChunksTrainMap", "net/minecraftforge/logging/CrashReportAnalyser", "net/minecraftforge/gametest/ForgeGameTestHooks", "com/simibubi/create/compat/pojav/PojavChecker", "net/minecraftforge/common/UsernameCache",
+        "com/simibubi/create/compat/computercraft/ComputerCraftProxy.registerWithDependency", "com/simibubi/create/compat/computercraft/implementation/ComputerBehaviour", "com/simibubi/create/compat/curios/Curios", "com/simibubi/create/compat/curios/CuriosRenderers",
+        "com/simibubi/create/compat/dynamictrees/DynamicTree", "com/simibubi/create/content/logistics/stockTicker/StockKeeperRequestScreen.syncJEI",
+        "dev/engine_room/flywheel/impl/compat/EmbeddiumCompat", "dev/engine_room/flywheel/impl/compat/IrisCompat", "dev/engine_room/flywheel/impl/compat/SodiumCompat",
         "com/simibubi/create/content/equipment/armor/TrimmableArmorModelGenerator", "com/simibubi/create/compat/betterend/BetterEndPortalCompat", "dev/engine_room/flywheel/impl/compat/OptifineCompat");
     static final List<String> log = new ArrayList<>();
     record Sub(String owner, MethodNode m, String event, String prio, boolean canceled, String generic) { }
@@ -54,7 +57,7 @@ public class Weave implements Opcodes {
                     String f = e.getName(); if (!f.endsWith(".class") || junk(f) || !seen.add(f)) continue;
                     String nm = f.substring(0, f.length() - 6); if (own.contains(nm.split("\\$")[0])) continue;
                     byte[] raw = z.getInputStream(e).readAllBytes(); ClassNode c = new ClassNode();
-                    boolean swap = !nm.startsWith("cpw/") && !nm.startsWith("net/minecraftforge/eventbus/") && !nm.startsWith("net/minecraftforge/forgespi");
+                    boolean swap = !nm.startsWith("cpw/") && !nm.startsWith("net/minecraftforge/eventbus/") && (!nm.startsWith("net/minecraftforge/forgespi") || nm.startsWith("net/minecraftforge/forgespi/language/ModFileScanData"));
                     new ClassReader(raw).accept(swap ? new ClassRemapper(c, new SimpleRemapper(SWAP)) : c, 0);
                     strip(c); sites += events(c, evs); empty(c); special(c); subscribers(c, subs, autos);
                     ClassWriter w = new ClassWriter(0); c.accept(w); out.putNextEntry(new ZipEntry(f)); out.write(w.toByteArray()); n++;
@@ -104,7 +107,23 @@ public class Weave implements Opcodes {
         if (EMPTY.contains(c.name)) for (MethodNode m : c.methods) if (m.name.equals("<clinit>")) zero(m);
     }
     static MethodNode find(ClassNode c, String n, String d) { for (var m : c.methods) if (m.name.equals(n) && (d == null || m.desc.equals(d))) return m; throw new IllegalStateException("gone: " + c.name + "." + n + (d == null ? "" : d)); }
+    /** "state::getValue" as a yes/no question: Java writes the cast from Comparable to Boolean itself, TeaVM doesn't. Here it is a method. */
+    static void casts(ClassNode c) {
+        List<MethodNode> more = new ArrayList<>();
+        for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) if (i instanceof InvokeDynamicInsnNode d && d.bsm.getOwner().endsWith("LambdaMetafactory") && d.bsmArgs[1] instanceof Handle h && d.bsmArgs[2] instanceof Type t
+                && t.getReturnType().getSort() == Type.BOOLEAN && Type.getReturnType(h.getDesc()).getSort() == Type.OBJECT && !Set.of("java/lang/Boolean", "java/lang/Object").contains(Type.getReturnType(h.getDesc()).getInternalName())) {
+            List<Type> in = new ArrayList<>(List.of(Type.getArgumentTypes(d.desc))); in.addAll(List.of(t.getArgumentTypes()));
+            boolean st = h.getTag() == H_INVOKESTATIC, itf = h.isInterface(); String desc = Type.getMethodDescriptor(Type.BOOLEAN_TYPE, in.toArray(Type[]::new));
+            MethodNode x = new MethodNode(ACC_PUBLIC | ACC_STATIC | ACC_SYNTHETIC, "cast$" + more.size(), desc, null, null); int at = 0;
+            for (Type a : in) { x.instructions.add(new VarInsnNode(a.getOpcode(ILOAD), at)); at += a.getSize(); }
+            x.instructions.add(new MethodInsnNode(st ? INVOKESTATIC : itf ? INVOKEINTERFACE : INVOKEVIRTUAL, h.getOwner(), h.getName(), h.getDesc(), itf));
+            x.instructions.add(new TypeInsnNode(CHECKCAST, "java/lang/Boolean")); x.instructions.add(new MethodInsnNode(INVOKEVIRTUAL, "java/lang/Boolean", "booleanValue", "()Z")); x.instructions.add(new InsnNode(IRETURN));
+            x.maxStack = at + 1; x.maxLocals = at; more.add(x); d.bsmArgs[1] = new Handle(H_INVOKESTATIC, c.name, x.name, desc, (c.access & ACC_INTERFACE) != 0); log.add("a cast of its own in " + c.name + "." + m.name);
+        }
+        c.methods.addAll(more);
+    }
     static void special(ClassNode c) {
+        casts(c);
         String caller = CALLER.get(c.name);
         for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) if (i instanceof MethodInsnNode s && s.owner.equals("chromiummod/StackWalker") && s.name.equals("getCallerClass")) {
             if (caller == null) throw new IllegalStateException("caller of " + c.name); m.instructions.insertBefore(i, new InsnNode(POP)); m.instructions.set(i, new LdcInsnNode(Type.getObjectType(caller)));

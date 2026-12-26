@@ -388,6 +388,10 @@ public final class GLFW {
 
 	// ==== input queries ====
 
+	public static int glfwGetMouseButton(final long window, final int button) {
+		return button >= 0 && heldButtons.get(button) ? 1 : 0;
+	}
+
 	public static int glfwGetKey(final long window, final int key) {
 		return key > 0 && held.get(key) ? 1 : 0; // GLFW_PRESS / GLFW_RELEASE
 	}
