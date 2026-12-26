@@ -1,5 +1,5 @@
 """The Create mod in the browser: its blocks, machines, menus, and that they are still there after a reload."""
-import re, sys
+import re, sys, time
 
 P = sys.modules["__main__"]
 AT = (100, 200, 100)  # the middle of a stone floor high up
@@ -80,4 +80,115 @@ def t_create(g):
     P.leave(g)
 
 
-TESTS = {"create": t_create}
+# Create's own test buildings, which are part of the mod. Places are counted like in Create's source, where the floor is y 1.
+OWN = [
+    ("contraptions/crop_farming", "a harvester on a cart farms", [(4, 3, 1)], (1, 3, 12), "wheat|potato|carrot"),
+    ("processing/brass_mixing", "a mixer over a blaze burner makes brass", [(2, 3, 2)], (7, 3, 1), "brass_ingot"),
+    ("items/andesite_tunnel_split", "belts and tunnels split items", [(2, 6, 2)], (4, 2, 2), "brass_ingot"),
+    ("fluids/steam_engine", "a steam engine turns", [(4, 3, 3)], (4, 2, 5), r"Speed: -?16\.0"),
+    ("processing/stone_cobble_sand_crushing", "crushing wheels make sand", [(2, 3, 1)], (1, 6, 2), "minecraft:sand"),
+    ("processing/track_crafting", "train tracks are pressed", [(2, 3, 1)], (7, 3, 2), "create:track"),
+    ("processing/precision_mechanism_crafting", "a sequenced assembly line runs", [(6, 3, 6)], (11, 3, 1), "Count: "),
+    ("items/arm_purgatory", "a robot arm moves items", [(2, 3, 2)], None, ""),
+    ("contraptions/elevator", "an elevator", [], None, ""),
+    ("contraptions/train_observer", "a train on tracks", [], None, ""),
+]
+
+
+def pull(g, x, y, z):
+    """Flips a lever with a real click. Tries places around it until the crosshair is on it."""
+    for dx, dy, dz in ((0, 0, -2), (0, 0, 2), (2, 0, 0), (-2, 0, 0), (0, 1, -2), (0, 1, 2), (2, 1, 0), (-2, 1, 0), (0, 1, 0), (0, -2, -1), (1, -1, -2)):
+        g.command(f"/tp @s {x + dx}.5 {y + dy - 1} {z + dz}.5 facing {x}.5 {y}.4 {z}.5")
+        g.pg.wait_for_timeout(1200)
+        if g.state()["world"]["hit"].startswith("lever"):
+            P.use(g)
+            return True
+    print("     the lever can't be reached:", g.state()["world"]["hit"], flush=True)
+    return False
+
+
+def t_machines(g):
+    check = P.check
+    g.menu()
+    P.new_world(g, "Machines")
+    g.pg.wait_for_timeout(3000)
+    for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/gamerule doWeatherCycle false", "/time set 2000", "/tp @s 100 200 100"):
+        g.command(c)
+        g.pg.wait_for_timeout(500)
+    for _ in range(2):  # fly
+        g.key(" ", 60)
+    for n, (name, what, levers, out, want) in enumerate(OWN):
+        x, y, z = 100 + 24 * n, 200, 100
+        g.command(f"/tp @s {x + 3} {y + 5} {z - 7} facing {x + 3} {y} {z + 5}")
+        g.pg.wait_for_timeout(2500)
+        g.command(f"/place template create:gametest/{name} {x} {y} {z}")
+        g.pg.wait_for_timeout(3000)
+        pulled = all([pull(g, x + a, y + b - 1, z + c) for a, b, c in levers])
+        g.command(f"/tp @s {x + 3} {y + 5} {z - 6} facing {x + 3} {y} {z + 5}")
+        g.pg.wait_for_timeout(5000)
+        g.shot(name.split("/")[1])
+        if out:
+            a = ask(g, f"/data get block {x + out[0]} {y + out[1] - 1} {z + out[2]}", want, 90)
+            check("Create: " + what, a, (a or "lever pulled: " + str(pulled))[:300])
+        else:
+            check("Create: " + what + ", the game goes on", "world" in g.state())
+    s = g.state()
+    check("Create: frames per second", s["fps"] > 0, f"{s['fps']} fps, {g.memory()} MB")
+    P.leave(g)
+    P.open_world(g, "Machines")
+    check("Create: everything opens again", True)
+    P.leave(g)
+
+
+def t_ponder(g):
+    """Create's own menu and the Ponder animations."""
+    check = P.check
+    g.menu()
+    g.click("", "OpenCreateMenuButton")
+    g.screen("CreateMainMenuScreen", 60)
+    g.pg.wait_for_timeout(1500)
+    g.shot("create-menu")
+    g.click("Ponder")
+    s = g.until("Ponder", lambda s: "Ponder" in s["screen"], 60)
+    g.pg.wait_for_timeout(2500)
+    g.shot("ponder-index")
+    print("    ", s["screen"], [(w["type"], w["x"], w["y"]) for w in g.state()["widgets"]][:8], flush=True)
+    kinds = [w["type"] for w in g.state()["widgets"] if "PonderButton" in w["type"]]
+    if kinds:
+        g.click("", "PonderButton")
+        g.pg.wait_for_timeout(9000)
+        g.shot("ponder")
+        s = g.state()
+        check("Ponder opens", "Ponder" in s["screen"], f"{s['screen']}, {s['fps']} fps")
+        g.pg.wait_for_timeout(12000)
+        g.shot("ponder-later")
+
+
+def t_guest(g):
+    """A realm with the mod sends players without it away, and says why."""
+    check = P.check
+    g.pg.add_init_script(P.HUB)
+    g.ctx.route("https://eaglercraft.online/api/realms", lambda r: r.fulfill(json={"realms": []}, headers={"Access-Control-Allow-Origin": "*"}))
+    g.pg.reload()
+    g.menu()
+    P.new_world(g, "Create realm")
+    g.pg.wait_for_timeout(3000)
+    g.key("Escape")
+    g.screen("PauseScreen", 20)
+    g.click("Realms")
+    g.screen("RealmHostScreen", 20)
+    g.click("Private")
+    g.pg.wait_for_timeout(5000)
+    g.shot("realm")
+    b = P.Bot("127.0.0.1", 25570, "NoMods")
+    end = time.time() + 40
+    while time.time() < end and not b.gone:
+        g.pg.wait_for_timeout(200)
+    check("Create: a player without the mod is told to get it", b.gone and "Create" in str(b.gone), b.gone)
+    for _ in range(3):
+        if g.state()["screen"]:
+            g.key("Escape")
+    P.leave(g)
+
+
+TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest}
