@@ -23,5 +23,8 @@ for p in sorted(P.rglob("*.patch")):
     o.write_text(re.sub(r"^(package .*;\n)", lambda k: k[1] + "\n" + "\n".join(sorted(keep)) + "\n", body, count=1, flags=re.M))
     if m.returncode: bad.append((r, m.returncode))
     else: clean += 1
+# files only the mod needs changed: Forge's own source, mod/resolve.py edits it
+for r in (ROOT / "mod/changed.txt").read_text().split():
+    o = out / (r + ".java"); o.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(forge / (r + ".java"), o)
 print(clean, "clean,", len(bad), "with conflicts,", sum(n for _, n in bad), "places")
 for b in bad: print(*b)

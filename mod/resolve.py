@@ -37,3 +37,9 @@ edit('net/minecraft/world/entity/Entity.java', ('private Stream create$', f'priv
     ('(Vec3 v0, TriConsumer v1)', f'(Vec3 v0, TriConsumer<{C}Contraption, BlockState, BlockPos> v1)'),
     ('\t\t\tthis.level().findFreePosition(this, v8, v5, v2.width', '\t\t\tfloat eoHeight = v2.height;\n\t\t\tthis.level().findFreePosition(this, v8, v5, v2.width'), ('v1x.add(0.0, -v2.height / 2.0, 0.0)', 'v1x.add(0.0, -eoHeight / 2.0, 0.0)'))
 edit('net/minecraft/SystemReport.java', ('\tpublic void setDetail(String v0, String v1) {', '\tpublic Map<String, String> getEntries() {\n\t\treturn this.entries;\n\t}\n\n\tpublic void setDetail(String v0, String v1) {'))
+edit('net/minecraft/server/MinecraftServer.java', ('new Thread(SidedThreadGroups.SERVER, ', 'new Thread('), ('import net.minecraftforge.fml.util.thread.SidedThreadGroups;\n', ''))
+edit('net/minecraft/server/network/ServerLoginPacketListenerImpl.java', ('new Thread(SidedThreadGroups.SERVER, ', 'new Thread('), ('import net.minecraftforge.fml.util.thread.SidedThreadGroups;\n', ''))
+edit('net/minecraft/world/level/block/WeatheringCopper.java', ('() -> ImmutableBiMap.<Block, Block>builder()', '() -> chromiummod.Copper.weathering(ImmutableBiMap.<Block, Block>builder()'),
+    ('Blocks.OXIDIZED_CUT_COPPER_STAIRS)\n\t\t\t.build()', 'Blocks.OXIDIZED_CUT_COPPER_STAIRS)\n\t\t\t.build())'))
+edit('net/minecraft/client/Minecraft.java', ('protected int missTime;', 'public int missTime;'))
+edit('net/minecraft/client/gui/Gui.java', ('protected int toolHighlightTimer;', 'public int toolHighlightTimer;'))
