@@ -1696,6 +1696,8 @@ import more
 TESTS.update(more.TESTS)
 import fresh
 TESTS.update(fresh.TESTS)
+import create
+TESTS.update(create.TESTS)
 
 
 def watchdog():
