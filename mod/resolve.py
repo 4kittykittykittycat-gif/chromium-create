@@ -44,3 +44,5 @@ edit('net/minecraft/world/level/block/WeatheringCopper.java', ('() -> ImmutableB
 edit('net/minecraft/client/Minecraft.java', ('protected int missTime;', 'public int missTime;'))
 edit('net/minecraft/client/gui/Gui.java', ('protected int toolHighlightTimer;', 'public int toolHighlightTimer;'))
 edit('net/minecraft/network/Connection.java', ('private Consumer<Connection> activationHandler', 'public Consumer<Connection> activationHandler'))
+# Forge looks up who calls this in the stack trace, only to write a warning. A page has no such list.
+edit('net/minecraft/network/syncher/SynchedEntityData.java', ('Class.forName(Thread.currentThread().getStackTrace()[2].getClassName())', 'v0'), ('\t\ttry {\n\t\t\tClass<?> v2 = v0;', '\t\t{\n\t\t\tClass<?> v2 = v0;'), ('\t\t} catch (ClassNotFoundException var5) {\n\t\t}\n', '\t\t}\n'))
