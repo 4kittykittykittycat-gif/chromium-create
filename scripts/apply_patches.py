@@ -24,7 +24,7 @@ for f in dst.rglob("*.java"):
     changed.add(f.relative_to(dst).as_posix()[:-5])
 mod = Path(os.environ["MOD_WORK"]).resolve() if os.environ.get("MOD_WORK") else None  # mod/build.sh made merged/ and modded.jar there
 if mod:
-    for tree in (ROOT / "mod/src", mod / "merged"):
+    for tree in (ROOT / "mod/src", ROOT / "mod/web", mod / "merged"):
         for f in sorted(tree.rglob("*.java")):
             rel = f.relative_to(tree).as_posix(); changed.add(rel[:-5]); t = dst / rel
             t.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(f, t)
@@ -62,7 +62,7 @@ libs = game / "libs"
 libs.mkdir(exist_ok=True)
 kept = dropped = 0
 if mod:
-    for n in ("fmlcore", "javafmllanguage", "fmlloader", "eventbus", "forgespi", "typetools", "mergetool", "core-3", "toml-3", "maven-artifact", "mixin-0", "modlauncher", "securejarhandler", "accesstransformers", "coremods", "unsafe"):
+    for n in ("core-3", "toml-3", "maven-artifact"):  # Forge's own ones are in modded.jar
         for f in (mod / "pack/libs").glob(n + "*.jar"): shutil.copyfile(f, libs / ("forge-" + f.name))
 with zipfile.ZipFile(mod / "modded.jar" if mod else cache / "client-mapped.jar") as zi, zipfile.ZipFile(libs / "client-base.jar", "w", zipfile.ZIP_DEFLATED, compresslevel=1) as zo:
     for i in zi.infolist():
