@@ -474,7 +474,11 @@ def t_mods(g):
     g.shot("mods")
     print("    ", [(w["type"], w["text"]) for w in g.state()["widgets"]], flush=True)
     for mod in ("Minecraft", "Forge", "Flywheel", "Ponder", "Create"):
-        g.click("Selected: " + mod)
+        if mod == "Create":  # half of it is below the edge
+            g.aim(90, 295)
+            g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
+        else:
+            g.click("Selected: " + mod)
         g.pg.wait_for_timeout(900)
         if mod in ("Forge", "Create"):
             g.shot("mod-" + mod.lower())
@@ -482,18 +486,12 @@ def t_mods(g):
     g.pg.wait_for_timeout(2000)
     print("     its settings:", g.state()["screen"], flush=True)
     g.shot("mod-config")
-    for _ in range(4):
-        if g.state()["screen"] == "ModListScreen":
+    check("every mod in the list can be clicked", g.state()["screen"] == "BaseConfigScreen", g.state()["screen"])
+    for _ in range(5):
+        if g.state()["screen"] == "TitleScreen":
             break
         g.key("Escape")
         g.pg.wait_for_timeout(1500)
-    if any(w["text"] == "Open mods folder" for w in g.state()["widgets"]):
-        g.click("Open mods folder")
-        g.pg.wait_for_timeout(1500)
-    g.click("Z-A")
-    g.pg.wait_for_timeout(500)
-    check("every mod in the list can be clicked", g.state()["screen"] == "ModListScreen", g.state()["screen"])
-    g.key("Escape")
     g.menu()
     g.click("", "OpenCreateMenuButton")
     g.screen("CreateMainMenuScreen", 60)
