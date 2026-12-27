@@ -9,12 +9,15 @@ Type check in seconds: `mod/source.sh`, `mod/merge.py`, `mod/resolve.py`, `mod/c
 
 | Step | State |
 |---|---|
-| Real Forge + Create classes, our patches merged in | done |
-| Own mod loader for the browser (`src/`), listeners written down at build time (`Weave.java`) | done |
-| Builds for the browser, title screen | done |
-| World, machines, saving, reload | tested in Chrome (`tests/game/create.py`) |
-| Create's own test buildings, Ponder, realm guests | being tested |
-| Trains with a player, a real server, a modded guest in a realm | open |
+| Builds for the browser, title screen, worlds, saving | tested in Chrome |
+| Create's own test buildings: harvester cart, mixer, belts, steam engine, crushing wheels, track press, assembly line | tested in Chrome |
+| Trains: built at a station, driven, saved | tested in Chrome |
+| Ponder | tested in Chrome |
+| Realms: with the mod they join, without it they are told what they need | tested in Chrome |
+| A real Forge server with Create | joins, machines there still being checked |
+| Firefox | starts, title screen still being checked |
+
+Build with `[advanced]`: 55 MB of code. `[full]` makes 120 MB, too much for some browsers, and `[link]` alone 88 MB.
 
 Good to know:
 

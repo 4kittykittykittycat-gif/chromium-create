@@ -54,10 +54,11 @@ def t_create(g):
         g.command(c)
         g.pg.wait_for_timeout(700)
     g.pg.wait_for_timeout(4000)
-    for line in BUILD.splitlines():
-        g.command(at(line))
-        g.pg.wait_for_timeout(300)
-    g.pg.wait_for_timeout(5000)
+    for _ in range(3):  # again for what wasn't loaded yet
+        for line in BUILD.splitlines():
+            g.command(at(line) + (" keep" if line.startswith("setblock") else ""))
+            g.pg.wait_for_timeout(300)
+        g.pg.wait_for_timeout(5000)
     g.shot("machines")
     a = ask(g, at("data get block -3 0 1 Speed"), r"-?16\.0")
     check("Create: the motor turns the cogwheel", a, a)

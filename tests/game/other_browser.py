@@ -23,7 +23,7 @@ with sync_playwright() as p:
         if state == "ready" or state.startswith("stopped"):
             break
         pg.wait_for_timeout(1000)
-    pg.wait_for_timeout(15000)
+    pg.wait_for_timeout(150000)  # to the title screen, which the picture shows
     most = max(most, memory())
     pg.screenshot(path=sys.argv[2])
     print("FIREFOX", b.version, state, f"after {time.time() - began:.0f} s, at most {most} MB, now {memory()} MB")
