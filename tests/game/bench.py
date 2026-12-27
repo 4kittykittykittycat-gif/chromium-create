@@ -35,9 +35,7 @@ def t_bench(g):
     g.click("Game Mode")
     g.click("World", "TabButton")
     g.pg.wait_for_timeout(800)
-    s = g.state()
-    box = [w for w in s["widgets"] if "EditBox" in w["type"]][0]
-    g.aim(*g.point(s, box["x"] + 20, box["y"] + 10))
+    g.aim(425, 173)  # the box for the seed
     g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
     g.pg.keyboard.type("eaglercraft", delay=30)
     g.shot("seed")

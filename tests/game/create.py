@@ -14,9 +14,9 @@ setblock 2 1 2 create:millstone{InputInventory:{Size:1,Items:[{Slot:0,id:"minecr
 setblock 5 0 1 create:blaze_burner[blaze=kindled]
 setblock 0 0 4 create:brass_casing
 setblock 0 1 4 create:andesite_casing
-setblock -5 0 -1 create:creative_motor[facing=up]
 setblock -5 2 -1 oak_planks
-setblock -5 1 -1 create:mechanical_bearing[facing=up]"""
+setblock -5 1 -1 create:mechanical_bearing[facing=up]
+setblock -5 0 -1 create:creative_motor[facing=up]"""
 
 
 def at(line):
@@ -63,7 +63,7 @@ def t_create(g):
     check("Create: the motor turns the cogwheel", a, a)
     a = ask(g, at("data get block 2 1 2"), "wheat_flour", 120)
     check("Create: the millstone makes flour", a, a[:200])
-    a = ask(g, "/data get entity @e[type=create:stationary_contraption,limit=1] Pos", "following", 16)
+    a = ask(g, "/data get entity @e[type=create:stationary_contraption,limit=1] Pos", r"entity data: \[95", 24)
     check("Create: a bearing turns a block", a, a or "no contraption")
     s = g.state()
     check("Create: frames per second next to machines", s["fps"] > 0, f"{s['fps']} fps, {g.memory()} MB")
@@ -274,19 +274,26 @@ def t_train(g):
     g.pg.wait_for_timeout(3000)
     for _ in range(2):  # fly
         g.key(" ", 60)
-    for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/time set 2000", "/tp @s 104 200 125 90 30", "wait", "/fill 94 199 95 108 199 155 smooth_stone", "wait", "/fill 94 199 95 108 199 155 smooth_stone", "/tp @s 104 200 110 90 30", "/fill 100 200 97 100 200 153 create:track[shape=zo]"):
+    for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/time set 2000", "/tp @s 104 200 125 90 30", "wait", "/fill 94 199 95 108 199 155 smooth_stone", "wait"):
         if c == "wait":  # the land has to be there first
             g.pg.wait_for_timeout(12000)
             continue
         g.command(c)
         g.pg.wait_for_timeout(700)
-    g.command("/setblock 102 200 110 create:track_station{TargetTrack:{X:-2,Y:0,Z:0},TargetDirection:1b,Ortho:0b}")
+    g.command("/setblock 102 200 110 create:track_station{TargetTrack:{X:-2,Y:0,Z:0},TargetDirection:1b,Ortho:0b} keep")
     g.pg.wait_for_timeout(3000)
     g.shot("station")
 
     def station():
-        g.command("/execute anchored eyes run tp @s 104.5 200 110.5 facing 102.5 200.6 110.5")
-        g.pg.wait_for_timeout(1500)
+        for _ in range(10):  # until the land is there
+            g.command("/execute anchored eyes run tp @s 104.5 200 110.5 facing 102.5 200.6 110.5")
+            g.pg.wait_for_timeout(2500)
+            if g.state()["world"]["hit"].startswith("track_station"):
+                break
+            g.command("/fill 94 199 95 108 199 155 smooth_stone")
+            g.command("/fill 100 200 97 100 200 153 create:track[shape=zo]")
+            g.command("/setblock 102 200 110 create:track_station{TargetTrack:{X:-2,Y:0,Z:0},TargetDirection:1b,Ortho:0b} keep")
+            g.pg.wait_for_timeout(4000)
         print("     looking at", g.state()["world"]["hit"], flush=True)
         P.use(g)
 
