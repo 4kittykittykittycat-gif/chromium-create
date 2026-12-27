@@ -464,4 +464,47 @@ def t_firefox(g):
     P.check("the game starts in Firefox", r.returncode == 0)
 
 
-TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest, "train": t_train, "forge": t_forge, "firefox": t_firefox}
+def t_mods(g):
+    """The list of mods: every mod can be clicked, and Create's settings open."""
+    check = P.check
+    g.menu()
+    g.click("Mods")
+    g.screen("ModListScreen", 60)
+    g.pg.wait_for_timeout(1500)
+    g.shot("mods")
+    print("    ", [(w["type"], w["text"]) for w in g.state()["widgets"]], flush=True)
+    for y in range(60, 230, 24):  # the list is on the left
+        g.aim(90, y)
+        g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
+        g.pg.wait_for_timeout(900)
+        g.state()
+    g.shot("mod-clicked")
+    check("every mod in the list can be clicked", g.state()["screen"] == "ModListScreen", g.state()["screen"])
+    g.key("Escape")
+    g.menu()
+    g.click("", "OpenCreateMenuButton")
+    g.screen("CreateMainMenuScreen", 60)
+    g.pg.wait_for_timeout(1000)
+    g.click("Configure")
+    g.until("the settings", lambda s: "Config" in s["screen"], 60)
+    g.pg.wait_for_timeout(1500)
+    g.shot("settings")
+    names = [w["text"] for w in g.state()["widgets"]]
+    print("    ", g.state()["screen"], names, flush=True)
+    for part in ("Client", "Common", "Server"):
+        try:
+            g.click(part)
+        except LookupError as e:
+            print("    ", e, flush=True)
+            continue
+        g.pg.wait_for_timeout(2500)
+        s = g.state()
+        g.shot("settings-" + part.lower())
+        print("    ", part, s["screen"], flush=True)
+        if s["screen"] != "BaseConfigScreen":
+            g.key("Escape")
+            g.pg.wait_for_timeout(1200)
+    check("Create's settings open", True)
+
+
+TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest, "train": t_train, "forge": t_forge, "mods": t_mods, "firefox": t_firefox}

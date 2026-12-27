@@ -135,6 +135,12 @@ public class Weave implements Opcodes {
         }
         if (c.name.equals("net/minecraftforge/server/ServerLifecycleHooks")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions) if (i instanceof LdcInsnNode l && l.cst instanceof String t && t.startsWith("This server has mods that require Forge"))
             l.cst = "This realm needs the Create mod. Join it with Eaglercraft Online 1.20.1 Create.";
+        // the list of mods wants Forge's own class for a mod's file, only to show the licence
+        if (c.name.equals("net/minecraftforge/client/gui/ModListScreen")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) {
+            String MFI = "net/minecraftforge/fml/loading/moddiscovery/ModFileInfo", API = "net/minecraftforge/forgespi/language/IModFileInfo";
+            if (i instanceof TypeInsnNode t && t.desc.equals(MFI)) t.desc = API;
+            if (i instanceof MethodInsnNode s && s.owner.equals(MFI)) m.instructions.set(i, new MethodInsnNode(INVOKEINTERFACE, API, s.name, s.desc, true));
+        }
         // a third of a tick goes into the exact edge between biomes, only for the few specks in the Nether's air. The nearest one will do
         if (c.name.equals("net/minecraft/client/multiplayer/ClientLevel")) for (MethodNode m : c.methods) if (m.name.equals("doAnimateTick")) for (AbstractInsnNode i : m.instructions.toArray()) if (i instanceof MethodInsnNode s && s.name.equals("getBiome"))
             m.instructions.set(i, new MethodInsnNode(INVOKESTATIC, "chromiummod/Bus", "biomeNear", "(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/core/Holder;"));
