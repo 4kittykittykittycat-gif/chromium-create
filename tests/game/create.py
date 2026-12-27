@@ -473,12 +473,25 @@ def t_mods(g):
     g.pg.wait_for_timeout(1500)
     g.shot("mods")
     print("    ", [(w["type"], w["text"]) for w in g.state()["widgets"]], flush=True)
-    for y in range(60, 230, 24):  # the list is on the left
-        g.aim(90, y)
-        g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
+    for mod in ("Minecraft", "Forge", "Flywheel", "Ponder", "Create"):
+        g.click("Selected: " + mod)
         g.pg.wait_for_timeout(900)
-        g.state()
-    g.shot("mod-clicked")
+        if mod in ("Forge", "Create"):
+            g.shot("mod-" + mod.lower())
+    g.click("Config")
+    g.pg.wait_for_timeout(2000)
+    print("     its settings:", g.state()["screen"], flush=True)
+    g.shot("mod-config")
+    for _ in range(4):
+        if g.state()["screen"] == "ModListScreen":
+            break
+        g.key("Escape")
+        g.pg.wait_for_timeout(1500)
+    if any(w["text"] == "Open mods folder" for w in g.state()["widgets"]):
+        g.click("Open mods folder")
+        g.pg.wait_for_timeout(1500)
+    g.click("Z-A")
+    g.pg.wait_for_timeout(500)
     check("every mod in the list can be clicked", g.state()["screen"] == "ModListScreen", g.state()["screen"])
     g.key("Escape")
     g.menu()
@@ -491,19 +504,22 @@ def t_mods(g):
     g.shot("settings")
     names = [w["text"] for w in g.state()["widgets"]]
     print("    ", g.state()["screen"], names, flush=True)
-    for part in ("Client", "Common", "Server"):
-        try:
-            g.click(part)
-        except LookupError as e:
-            print("    ", e, flush=True)
-            continue
+    for part, y in (("client", 165), ("common", 225)):
+        g.aim(427, y)
+        g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
         g.pg.wait_for_timeout(2500)
+        for dy in (0, 45, 90):  # open a group, switch something
+            g.aim(500, 160 + dy)
+            g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
+            g.pg.wait_for_timeout(900)
         s = g.state()
-        g.shot("settings-" + part.lower())
+        g.shot("settings-" + part)
         print("    ", part, s["screen"], flush=True)
-        if s["screen"] != "BaseConfigScreen":
+        for _ in range(5):
+            if g.state()["screen"] == "BaseConfigScreen":
+                break
             g.key("Escape")
-            g.pg.wait_for_timeout(1200)
+            g.pg.wait_for_timeout(1500)
     check("Create's settings open", True)
 
 

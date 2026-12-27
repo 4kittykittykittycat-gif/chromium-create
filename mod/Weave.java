@@ -139,6 +139,10 @@ public class Weave implements Opcodes {
         if (c.name.equals("net/minecraftforge/client/gui/ModListScreen")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) {
             String MFI = "net/minecraftforge/fml/loading/moddiscovery/ModFileInfo", API = "net/minecraftforge/forgespi/language/IModFileInfo";
             if (i instanceof TypeInsnNode t && t.desc.equals(MFI)) t.desc = API;
+            if (i instanceof FieldInsnNode f && f.getOpcode() == PUTFIELD && f.name.equals("openModsFolderButton")) { // a page has no such folder
+                InsnList off = new InsnList(); off.add(new VarInsnNode(ALOAD, 0)); off.add(new FieldInsnNode(GETFIELD, f.owner, f.name, f.desc)); off.add(new InsnNode(ICONST_0));
+                off.add(new FieldInsnNode(PUTFIELD, "net/minecraft/client/gui/components/AbstractWidget", "visible", "Z")); m.instructions.insert(i, off); m.maxStack = Math.max(m.maxStack, 2);
+            }
             if (i instanceof MethodInsnNode s && s.owner.equals(MFI)) m.instructions.set(i, new MethodInsnNode(INVOKEINTERFACE, API, s.name, s.desc, true));
         }
         // a third of a tick goes into the exact edge between biomes, only for the few specks in the Nether's air. The nearest one will do
