@@ -135,6 +135,13 @@ public class Weave implements Opcodes {
         }
         if (c.name.equals("net/minecraftforge/server/ServerLifecycleHooks")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions) if (i instanceof LdcInsnNode l && l.cst instanceof String t && t.startsWith("This server has mods that require Forge"))
             l.cst = "This realm needs the Create mod. Join it with Eaglercraft Online 1.20.1 Create.";
+        // TeaVM's search patterns have no names for groups: numbers instead
+        if (c.name.equals("net/minecraftforge/client/model/geometry/UnbakedGeometryHelper")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions.toArray()) {
+            if (i instanceof LdcInsnNode l && l.cst instanceof String t && t.contains("(?<namespace>")) l.cst = t.replace("(?<namespace>", "(").replace("(?<path>", "(");
+            if (i instanceof LdcInsnNode l && ("namespace".equals(l.cst) || "path".equals(l.cst)) && i.getNext() instanceof MethodInsnNode n && n.name.equals("group")) {
+                m.instructions.set(i, new InsnNode("path".equals(l.cst) ? ICONST_2 : ICONST_1)); n.desc = "(I)Ljava/lang/String;";
+            }
+        }
         String HOOKS = "net/minecraftforge/client/ForgeHooksClient";
         if (c.name.equals("net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase")) c.fields.add(new FieldNode(ACC_PUBLIC, "eoSolid", "I", null, null));
         if (c.name.equals(HOOKS)) {

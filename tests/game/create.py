@@ -13,7 +13,10 @@ setblock 2 0 2 create:creative_motor[facing=up]
 setblock 2 1 2 create:millstone{InputInventory:{Size:1,Items:[{Slot:0,id:"minecraft:wheat",Count:64b}]}}
 setblock 5 0 1 create:blaze_burner[blaze=kindled]
 setblock 0 0 4 create:brass_casing
-setblock 0 1 4 create:andesite_casing"""
+setblock 0 1 4 create:andesite_casing
+setblock -5 0 -1 create:creative_motor[facing=up]
+setblock -5 2 -1 oak_planks
+setblock -5 1 -1 create:mechanical_bearing[facing=up]"""
 
 
 def at(line):
@@ -60,6 +63,8 @@ def t_create(g):
     check("Create: the motor turns the cogwheel", a, a)
     a = ask(g, at("data get block 2 1 2"), "wheat_flour", 120)
     check("Create: the millstone makes flour", a, a[:200])
+    a = ask(g, "/data get entity @e[type=create:stationary_contraption,limit=1] Pos", "following", 16)
+    check("Create: a bearing turns a block", a, a or "no contraption")
     s = g.state()
     check("Create: frames per second next to machines", s["fps"] > 0, f"{s['fps']} fps, {g.memory()} MB")
     g.key("e")
@@ -123,6 +128,9 @@ def t_machines(g):
         g.pg.wait_for_timeout(2500)
         g.command(f"/place template create:gametest/{name} {x} {y} {z}")
         g.pg.wait_for_timeout(3000)
+        if "crop" in name:
+            for q in ("/data get entity @e[type=create:super_glue,limit=1]", f"/data get block {x + 4} {y + 1} {z + 3}"):
+                print("     ", ask(g, q, "following|No entity|Found no", 10)[:900], flush=True)
         pulled = all([pull(g, x + a, y + b - 1, z + c) for a, b, c in levers])
         g.command(f"/tp @s {x + 3} {y + 5} {z - 6} facing {x + 3} {y} {z + 5}")
         g.pg.wait_for_timeout(5000)
@@ -130,7 +138,7 @@ def t_machines(g):
         if out:
             a = ask(g, f"/data get block {x + out[0]} {y + out[1] - 1} {z + out[2]}", want, 90)
             if not a and "crop" in name:
-                for q in ("/data get entity @e[type=create:contraption,limit=1] Contraption.Actors", "/data get entity @e[type=chest_minecart,limit=1] Items", "/data get entity @e[type=create:contraption,limit=1] Contraption.Storage"):
+                for q in (f"/data get block {x + 4} {y + 1} {z + 3}", f"/execute if block {x + 4} {y + 1} {z + 3} create:cart_assembler[powered=true] run data get entity @s Pos", "/data get entity @e[type=create:super_glue,limit=1]", "/data get entity @e[type=create:contraption,limit=1] Contraption.Actors", "/data get entity @e[type=chest_minecart,limit=1] Items", "/data get entity @e[type=create:contraption,limit=1] Contraption.Storage"):
                     print("     ", ask(g, q, "following|No entity|Found no", 10)[:900], flush=True)
             check("Create: " + what, a, (a or "lever pulled: " + str(pulled))[:300])
         else:
@@ -251,8 +259,8 @@ def icon(g, kind, n=0):
     """Clicks a button without text."""
     s = g.state()
     w = [w for w in s["widgets"] if kind in w["type"]][n]
-    x, y = g.point(s, w["x"] + w["w"] / 2, w["y"] + w["h"] / 2)
-    g.move(x, y, steps=3)
+    print("     button", w["type"], w["x"], w["y"], w["w"], w["h"], flush=True)
+    g.aim(*g.point(s, w["x"] + w["w"] / 2, w["y"] + w["h"] / 2))
     g.pg.wait_for_timeout(250)
     g.pg.mouse.down(); g.pg.wait_for_timeout(60); g.pg.mouse.up()
     g.pg.wait_for_timeout(600)
