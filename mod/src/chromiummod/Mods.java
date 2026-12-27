@@ -34,7 +34,7 @@ public final class Mods {
 			new Def("forge", "Forge", "47.4.0", "LGPL v2.1", "Forge, the mod loader Create is made for", () -> new net.minecraftforge.common.ForgeMod(FMLJavaModLoadingContext.get())),
 			new Def("flywheel", "Flywheel", "1.0.5", "MIT", "Create's drawing library", dev.engine_room.flywheel.impl.FlywheelForge::new),
 			new Def("ponder", "Ponder", "1.0.91", "MIT", "Create's explanations in the game", net.createmod.ponder.ForgePonder::new),
-			new Def("create", "Create", "6.0.8", "MIT", "Technology that empowers the player. By simibubi and the Create team", com.simibubi.create.Create::new));
+			new Def("create", "Create", "6.0.8", "Code MIT, art All Rights Reserved", "Technology that empowers the player. By simibubi and the Create team", com.simibubi.create.Create::new));
 
 	/** Everything Forge wants to know about one of them. */
 	public static final class Info implements IModInfo, IModFileInfo, IModFile, IConfigurable {
@@ -93,6 +93,10 @@ public final class Mods {
 			super(info);
 			FMLJavaModLoadingContext context = new FMLJavaModLoadingContext(this);
 			this.contextExtension = () -> context;
+			if (info.getModId().equals("flywheel")) { // as in its mods.toml: servers don't need it
+				this.registerExtensionPoint(net.minecraftforge.fml.IExtensionPoint.DisplayTest.class, () -> new net.minecraftforge.fml.IExtensionPoint.DisplayTest(
+						() -> net.minecraftforge.fml.IExtensionPoint.DisplayTest.IGNORESERVERONLY, (version, fromServer) -> true));
+			}
 			this.configHandler = Optional.of(e -> this.bus.post((net.minecraftforge.eventbus.api.Event) e.self()));
 		}
 

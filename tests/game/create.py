@@ -306,6 +306,13 @@ def t_train(g):
             continue
         g.command(c)
         g.pg.wait_for_timeout(700)
+    for _ in range(12):  # until both really are there
+        g.command("/fill 94 199 95 108 199 155 smooth_stone")
+        g.command("/fill 100 200 97 100 200 153 create:track[shape=zo]")
+        g.pg.wait_for_timeout(1500)
+        if P.more.passed(g, "/execute if block 100 200 153 create:track if block 100 200 97 create:track if block 108 199 155 smooth_stone"):
+            break
+        g.pg.wait_for_timeout(5000)
     g.command("/setblock 102 200 110 create:track_station{TargetTrack:{X:-2,Y:0,Z:0},TargetDirection:1b,Ortho:0b} keep")
     g.pg.wait_for_timeout(3000)
     g.shot("station")

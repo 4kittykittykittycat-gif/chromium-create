@@ -14,4 +14,4 @@ fi
 cd "$D"; echo eula=true > eula.txt
 printf 'online-mode=false\nserver-port=%s\nserver-ip=127.0.0.1\nlevel-type=minecraft\\:flat\nspawn-protection=0\nview-distance=5\ngamemode=creative\nlevel-seed=5\nspawn-monsters=false\n' "$P" > server.properties
 rm -f in; mkfifo in; sleep 100000 > in &
-PATH=$(dirname "$J"):$PATH; tail -f in | "$J" -Xmx2g @libraries/net/minecraftforge/forge/$MC-$F/unix_args.txt nogui
+PATH=$(dirname "$J"):$PATH; cat in | "$J" -Xmx2g @libraries/net/minecraftforge/forge/$MC-$F/unix_args.txt nogui
