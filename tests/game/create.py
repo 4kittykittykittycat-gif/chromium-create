@@ -123,12 +123,15 @@ def t_machines(g):
     for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/gamerule doWeatherCycle false", "/time set 2000", "/tp @s 100 200 100"):
         g.command(c)
         g.pg.wait_for_timeout(500)
-    for _ in range(2):  # fly
-        g.key(" ", 60)
+    fly(g)
     for n, (name, what, levers, out, want) in enumerate(OWN):
         x, y, z = 100 + 24 * n, 200, 100
         g.command(f"/tp @s {x + 3} {y + 5} {z - 7} facing {x + 3} {y} {z + 5}")
         g.pg.wait_for_timeout(2500)
+        if g.state()["world"]["y"] < y + 4:
+            fly(g)
+            g.command(f"/tp @s {x + 3} {y + 5} {z - 7} facing {x + 3} {y} {z + 5}")
+            g.pg.wait_for_timeout(2500)
         g.command(f"/place template create:gametest/{name} {x} {y} {z}")
         g.pg.wait_for_timeout(3000)
         if "crop" in name:
@@ -263,6 +266,22 @@ def t_guest(g):
     P.leave(g)
 
 
+def fly(g, y=200):
+    """Until the player really stays up."""
+    for _ in range(12):
+        g.command(f"/tp @s ~ {y + 3} ~")
+        for _ in range(2):
+            g.key(" ", 60)
+        g.pg.wait_for_timeout(700)
+        a = g.state()["world"]["y"]
+        g.pg.wait_for_timeout(1500)
+        b = g.state()["world"]["y"]
+        if abs(a - b) < 0.05 and b > y - 3:
+            return True
+    print("     the player doesn't fly", flush=True)
+    return False
+
+
 def icon(g, kind, n=0):
     """Clicks a button without text."""
     s = g.state()
@@ -280,8 +299,7 @@ def t_train(g):
     g.menu()
     P.new_world(g, "Train")
     g.pg.wait_for_timeout(3000)
-    for _ in range(2):  # fly
-        g.key(" ", 60)
+    fly(g)
     for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/time set 2000", "/tp @s 104 200 125 90 30", "wait", "/fill 94 199 95 108 199 155 smooth_stone", "wait"):
         if c == "wait":  # the land has to be there first
             g.pg.wait_for_timeout(12000)
