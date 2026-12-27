@@ -380,4 +380,66 @@ def t_train(g):
     P.leave(g)
 
 
-TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest, "train": t_train}
+def t_forge(g):
+    """Joins a real Forge server with the real Create mod."""
+    import os, subprocess
+    from pathlib import Path
+    check = P.check
+    d = Path("cache/forge-server").resolve()
+    d.mkdir(parents=True, exist_ok=True)
+    out = open(P.OUT / "forge-server.txt", "w")
+    srv = subprocess.Popen(["bash", "tests/game/forge.sh", str(d)], stdout=out, stderr=subprocess.STDOUT)
+    log = d / "logs/latest.log"
+
+    def says(text, wait):
+        end = time.time() + wait
+        while time.time() < end:
+            if log.exists() and text in log.read_text(errors="replace"):
+                return True
+            g.pg.wait_for_timeout(1000)
+        return False
+
+    def do(command):
+        with open(d / "in", "w") as f:
+            f.write(command + "\n")
+        g.pg.wait_for_timeout(1000)
+
+    try:
+        g.pg.evaluate("localStorage.setItem('eaglercraftonline.wisp.url', 'ws://127.0.0.1:8124/'); localStorage.setItem('wispcraft_wispurl', 'ws://127.0.0.1:8124/');")
+        g.reload()
+        g.menu()
+        if not check("a real Forge server with Create starts", says('For help, type "help"', 600)):
+            return
+        for c in ("gamerule doDaylightCycle false", "time set 2000", "forceload add 90 90 110 110", *[at(x)[1:] for x in BUILD.splitlines()]):
+            do(c)
+        g.click("Multiplayer")
+        g.screen("JoinMultiplayerScreen", 60)
+        P.add_server(g, "Forge", "forge.example.com:25571")
+        g.pg.wait_for_timeout(6000)
+        g.shot("forge-list")
+        g.click("Forge")
+        g.click("Join Server")
+        P.enter(g, 240)
+        check("Create: joins the real Forge server", says("joined the game", 20))
+        name = re.findall(r"(\w+) joined the game", log.read_text(errors="replace"))[-1]
+        do(f"op {name}")
+        do(f"tp {name} 100.5 200 96.5 0 15")
+        g.pg.wait_for_timeout(12000)
+        g.shot("forge-machines")
+        a = ask(g, at("data get block -3 0 1 Speed"), r"-?16\.0")
+        check("Create: machines of the real server", a, a)
+        g.command(at("setblock 0 0 -1 create:creative_motor[facing=up]"))
+        g.command(at("setblock 0 1 -1 create:mechanical_mixer"))
+        g.pg.wait_for_timeout(3000)
+        g.key("e")
+        g.until("inventory", lambda s: "Inventory" in s["screen"], 30)
+        g.key("Escape")
+        s = g.state()
+        check("Create: still connected", "world" in s, f"{s['fps']} fps")
+        P.leave(g)
+    finally:
+        subprocess.run(["pkill", "-9", "-f", "forge-server|nogui"])
+        srv.kill()
+
+
+TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest, "train": t_train, "forge": t_forge}
