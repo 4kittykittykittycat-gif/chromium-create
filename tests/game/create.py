@@ -1,5 +1,5 @@
 """The Create mod in the browser: its blocks, machines, menus, and that they are still there after a reload."""
-import re, sys, time
+import os, re, sys, time
 
 P = sys.modules["__main__"]
 AT = (100, 200, 100)  # the middle of a stone floor high up
@@ -454,9 +454,10 @@ def t_firefox(g):
     import subprocess
     from pathlib import Path
     subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "firefox"], stdout=subprocess.DEVNULL)
+    subprocess.run("sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 libegl-mesa0 > /dev/null", shell=True)
     f = next(Path(P.DIST).resolve().glob("Eaglercraft-Online-*.html"))
     P.BEAT[0] = time.time() + 1200
-    r = subprocess.run([sys.executable, "tests/game/other_browser.py", str(f), str(P.OUT / "firefox.png")], capture_output=True, text=True)
+    r = subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x720x24", sys.executable, "tests/game/other_browser.py", str(f), str(P.OUT / "firefox.png")], capture_output=True, text=True, env={**os.environ, "LIBGL_ALWAYS_SOFTWARE": "1"})
     P.BEAT[0] = time.time()
     print(r.stdout[-5000:], r.stderr[-1500:], flush=True)
     P.check("the game starts in Firefox", r.returncode == 0)

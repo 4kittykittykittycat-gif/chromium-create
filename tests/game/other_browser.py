@@ -10,7 +10,7 @@ def memory():
 
 
 with sync_playwright() as p:
-    b = p.firefox.launch(firefox_user_prefs={"webgl.force-enabled": True, "webgl.disabled": False})
+    b = p.firefox.launch(headless=False, firefox_user_prefs={"webgl.force-enabled": True, "webgl.disabled": False})
     pg = b.new_context(viewport={"width": 854, "height": 480}).new_page()
     last = []
     pg.on("console", lambda m: last.append(m.text[:300]))
