@@ -66,4 +66,8 @@ public final class Bus {
 	public static void refillAir(Object unused, net.minecraftforge.event.entity.living.LivingBreatheEvent e, boolean can) {
 		e.setCanRefillAir(can);
 	}
+
+	public static net.minecraft.core.Holder<net.minecraft.world.level.biome.Biome> biomeNear(net.minecraft.world.level.LevelReader level, net.minecraft.core.BlockPos p) {
+		return level.getNoiseBiome(p.getX() >> 2, p.getY() >> 2, p.getZ() >> 2);
+	}
 }
