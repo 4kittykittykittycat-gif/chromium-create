@@ -1742,7 +1742,7 @@ def main():
     threading.Thread(target=freeze_guard, daemon=True).start()
     with sync_playwright() as p:
         seen = {}
-        for name in WANT or [t for t in TESTS if t not in ("long", "leak", "stays", "staysfar", "staysserver", "turns", "structures", "live")]:
+        for name in WANT or [t for t in TESTS if t not in ("long", "leak", "stays", "staysfar", "staysserver", "turns", "structures", "livehost", "livefriend")]:
             print("---- " + name, flush=True)
             LOG.write(f"==== test {name}\n")
             b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"),

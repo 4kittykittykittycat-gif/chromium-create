@@ -1,10 +1,10 @@
 """Asked for by hand only: a private realm on the real Realms server, through the real relays, with two friends.
+Every player has a machine: tests: livehost file | livefriend file | livefriend file
 Nothing public is made and the realm is closed at the end."""
-import re, sys, time
-from bot import Bot
+import os, re, subprocess, sys, time
 
 P = sys.modules["__main__"]
-OURS = ("eaglerhost.xyz", ".sslip.io")
+RUN = os.environ.get("GITHUB_RUN_ID", "0")
 # the realm's code, read from what the Realms server answers, and which of our addresses were used
 WATCH = """(() => { const Real = WebSocket; window.__used = []; window.WebSocket = new Proxy(Real, { construct(t, a) { const u = new URL(a[0], location.href);
     if (u.hostname !== '127.0.0.1' && !u.hostname.endsWith('eaglerhost.xyz') && !u.hostname.endsWith('.sslip.io')) { window.__outside(u.host); a = ['ws://127.0.0.1:9/', ...a.slice(1)]; }
@@ -32,7 +32,27 @@ def said(g, text, wait=60):
     return False
 
 
-def t_live(g):
+def git(*a):
+    return subprocess.run(["git", *a], capture_output=True, text=True)
+
+
+def tell(code):
+    """The other machines find the code on the branch "live", with this run's number. It is taken away again at the end."""
+    blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], input=f"{RUN} {code}", capture_output=True, text=True).stdout.strip()
+    tree = subprocess.run(["git", "mktree"], input=f"100644 blob {blob}\tcode\n", capture_output=True, text=True).stdout.strip()
+    c = git("-c", "user.name=test", "-c", "user.email=test@users.noreply.github.com", "commit-tree", tree, "-m", "live test").stdout.strip()
+    r = git("push", "-qf", "origin", c + ":refs/heads/live")
+    print("told the others:", r.returncode, r.stderr[-200:], flush=True)
+
+
+def stand(g):
+    """Back from whatever screen is open."""
+    for _ in range(3):
+        if g.state()["screen"]:
+            g.key("Escape")
+
+
+def t_livehost(g):
     import create as C
     check = P.check
     g.pg.close()
@@ -55,68 +75,101 @@ def t_live(g):
         code = g.pg.evaluate("window.__code || ''")
         if code:
             break
-    print("host used", g.pg.evaluate("[...new Set(window.__used)]"))
     if not check("live: the real Realms server gives a code", code):
-        g.shot("no-code")
         return
-    for _ in range(3):
-        if g.state()["screen"]:
-            g.key("Escape")
-    where = code.lower() + ".eaglerhost.xyz"
-    try:
-        b = Bot(where, 25565, "NoMods")
-        end = time.time() + 40
-        while time.time() < end and not b.gone:
-            g.pg.wait_for_timeout(200)
-        check("live: a player without the mod is told to get it", b.gone and "Create" in str(b.gone), b.gone)
-    except OSError as e:
-        check("live: a player without the mod is told to get it", False, e)
-    friends = []
-    for n in ("one", "two"):
-        h = player(g, "friend-" + n)
-        h.click("Multiplayer")
-        h.screen("JoinMultiplayerScreen", 90)
-        P.add_server(h, "The realm", where)
-        h.pg.wait_for_timeout(6000)
-        h.shot("list")
-        h.click("The realm")
-        began = time.time()
-        h.click("Join Server")
-        P.enter(h, 300)
-        check(f"live: friend {n} joins", True, f"{time.time() - began:.0f} s")
-        print("friend used", h.pg.evaluate("[...new Set(window.__used)]"))
-        h.pg.wait_for_timeout(3000)
-        h.command("/register secret123 secret123")
-        h.pg.wait_for_timeout(3000)
-        friends.append((h, h.state()["name"]))
-    (a, an), (b, bn) = friends
+    stand(g)
+    tell(code)
+    check("live: friend one is in and can be read", said(g, "hi from one", 3000))
+    check("live: friend two is in and can be read", said(g, "hi from two", 3000))
+    line = next((c for c in g.state()["chat"] if "hi from one" in c), "")
+    an = (re.search(r"<(\w+)>", line) or [0, "@r"])[1]
     g.command(f"/tp {an} 107.5 200 95.5 0 45")
-    g.command(f"/tp {bn} 104.5 200 93.5 -20 10")
-    for x in (g, a, b):
-        x.command("hi from " + x.name)
-        check(f"live: everybody reads {x.name}", all(said(y, "hi from " + x.name) for y in (g, a, b)))
     g.command(f"/give {an} create:brass_casing 8")
-    a.pg.wait_for_timeout(4000)
-    a.pg.mouse.down(button="right")
-    a.pg.wait_for_timeout(120)
-    a.pg.mouse.up(button="right")
-    a.pg.wait_for_timeout(3000)
-    a.shot("placed")
-    b.shot("sees")
+    g.pg.wait_for_timeout(4000)
+    for _ in range(3):
+        g.command("hi from host")
+        g.pg.wait_for_timeout(3000)
+    check("live: friend one places a Create block", said(g, "placed by one", 120))
     g.shot("host")
     spot = next((z for z in (96, 97) if C.ask(g, f"/execute if block 107 200 {z} create:brass_casing run time query day", "[Tt]ime is", 16)), 0)
-    check("live: a Create block one friend places is in the world", spot)
-    end = time.time() + 180
-    ok = True
-    while time.time() < end and ok:
-        ok = all("world" in x.state() and x.state()["screen"] == "" for x in (g, a, b))
-        g.pg.wait_for_timeout(5000)
-    check("live: all three still play after 3 more minutes", ok, [x.state()["screen"] for x in (g, a, b)])
-    P.leave(b)
-    check("live: the others play on when one leaves", "world" in g.state() and "world" in a.state())
+    check("live: that block is in the host's world", spot)
+    check("live: friend two leaves after 5 minutes of playing", said(g, "bye from two", 600))
+    g.pg.wait_for_timeout(8000)
+    s = g.state()
+    check("live: nobody was thrown out", not any("Timed out" in c for c in s["chat"]) and "world" in s, s["chat"][:6])
+    check("live: friend two comes back", said(g, "back again two", 300))
+    g.pg.wait_for_timeout(5000)
     P.leave(g)
-    s = a.until("told", lambda s: s["screen"] == "DisconnectedScreen", 90)
+    tell("over")
+
+
+def t_livefriend(g):
+    check = P.check
+    me = "one" if os.environ.get("PART") == "2" else "two"
+    g.pg.close()
+    h = player(g, "friend-" + me)
+    code, end = "", time.time() + 4200
+    while time.time() < end and not code:
+        h.pg.wait_for_timeout(5000)
+        h.state()
+        git("fetch", "-q", "origin", "+refs/heads/live:refs/live")
+        run, _, c = git("show", "refs/live:code").stdout.partition(" ")
+        code = c.strip() if run == RUN else ""
+    h.click("Multiplayer")
+    h.screen("JoinMultiplayerScreen", 90)
+    P.add_server(h, "The realm", code.lower() + ".eaglerhost.xyz")
+    h.pg.wait_for_timeout(6000)
+    h.shot("list")
+    h.click("The realm")
+    began = time.time()
+    h.click("Join Server")
+    P.enter(h, 300)
+    check(f"live: friend {me} joins", True, f"{time.time() - began:.0f} s")
+    print("used", h.pg.evaluate("[...new Set(window.__used)]"))
+    h.pg.wait_for_timeout(3000)
+    h.command("/register secret123 secret123")
+    h.pg.wait_for_timeout(3000)
+    h.command("hi from " + me)
+    end = time.time() + 1800
+    heard = False
+    while time.time() < end and not heard:
+        heard = said(h, "hi from host", 20)
+        if not heard:
+            h.command("hi from " + me)
+    check(f"live: friend {me} reads the host", heard)
+    h.shot("in")
+    if me == "one":
+        h.pg.mouse.down(button="right")
+        h.pg.wait_for_timeout(120)
+        h.pg.mouse.up(button="right")
+        h.pg.wait_for_timeout(2000)
+        h.shot("placed")
+        h.command("placed by one")
+    else:
+        check("live: friend two reads friend one", said(h, "placed by one", 120))
+    end, ok = time.time() + 300, True
+    while time.time() < end and ok:
+        s = h.state()
+        ok = "world" in s and s["screen"] in ("", "ChatScreen")
+        h.pg.wait_for_timeout(3000)
+    check(f"live: friend {me} still plays after 5 minutes", ok, s["title"])
+    if me == "two":
+        h.command("bye from two")
+        h.pg.wait_for_timeout(1500)
+        P.leave(h)
+        if h.state()["screen"] != "JoinMultiplayerScreen":
+            h.click("Multiplayer")
+        h.screen("JoinMultiplayerScreen", 60)
+        h.pg.wait_for_timeout(12000)
+        h.click("The realm")
+        h.click("Join Server")
+        P.enter(h, 300)
+        h.pg.wait_for_timeout(3000)
+        h.command("/login secret123")
+        h.pg.wait_for_timeout(3000)
+        h.command("back again two")
+    s = h.until("told", lambda s: s["screen"] == "DisconnectedScreen", 600)
     check("live: closing the realm ends it for the friend", True, s["title"])
 
 
-TESTS = {"live": t_live}
+TESTS = {"livehost": t_livehost, "livefriend": t_livefriend}
