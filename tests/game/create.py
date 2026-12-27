@@ -129,6 +129,9 @@ def t_machines(g):
         g.shot(name.split("/")[1])
         if out:
             a = ask(g, f"/data get block {x + out[0]} {y + out[1] - 1} {z + out[2]}", want, 90)
+            if not a and "crop" in name:
+                for q in ("/data get entity @e[type=create:contraption,limit=1] Contraption.Actors", "/data get entity @e[type=chest_minecart,limit=1] Items", "/data get entity @e[type=create:contraption,limit=1] Contraption.Storage"):
+                    print("     ", ask(g, q, "following|No entity|Found no", 10)[:900], flush=True)
             check("Create: " + what, a, (a or "lever pulled: " + str(pulled))[:300])
         else:
             check("Create: " + what + ", the game goes on", "world" in g.state())
@@ -157,7 +160,9 @@ def t_ponder(g):
     g.shot("ponder-index")
     s = g.state()
     print("    ", s["screen"], [(w["type"], w["text"], w["x"], w["y"]) for w in s["widgets"]][:12], flush=True)
-    for n in (0, 9, 30):
+    icon(g, "PonderButton", 3)  # a category, then its blocks
+    g.pg.wait_for_timeout(2500)
+    for n in (0, 2, 5):
         buttons = [w for w in g.state()["widgets"] if "PonderButton" in w["type"]]
         if n >= len(buttons):
             break
@@ -172,7 +177,7 @@ def t_ponder(g):
         check(f"Ponder scene {n} plays", s["screen"].startswith("PonderUI"), f"{s['screen']}, {s['fps']} fps")
         g.key("Escape")
         g.pg.wait_for_timeout(1500)
-        if "Index" not in g.state()["screen"]:
+        if not g.state()["screen"].startswith("PonderTag"):
             break
     for _ in range(4):
         if g.state()["screen"] in ("", "PauseScreen"):
@@ -207,9 +212,9 @@ def t_guest(g):
         if g.state()["screen"]:
             g.key("Escape")
     # and a player with the mod: the same game a second time
-    for c in ("/time set 2000", "/fill 90 199 90 110 199 110 smooth_stone", "/tp @s 100.5 200 96.5 0 15"):
+    for c in ("/time set 2000", "/tp @s 100.5 200 96.5 0 15", "/fill 90 199 90 110 199 110 smooth_stone", "/tp @s 100.5 200 96.5 0 15"):
         g.command(c)
-        g.pg.wait_for_timeout(700)
+        g.pg.wait_for_timeout(5000)
     for line in BUILD.splitlines()[1:]:
         g.command(at(line))
     ctx = g.ctx.browser.new_context(viewport={"width": P.W, "height": P.H})
@@ -259,7 +264,10 @@ def t_train(g):
     g.menu()
     P.new_world(g, "Train")
     g.pg.wait_for_timeout(3000)
-    for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/time set 2000", "/fill 94 199 90 108 199 180 smooth_stone", "/tp @s 104 200 107 90 30", "/fill 100 200 92 100 200 178 create:track[shape=zo]"):
+    for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/time set 2000", "/tp @s 104 200 125 90 30", "wait", "/fill 94 199 95 108 199 155 smooth_stone", "/tp @s 104 200 110 90 30", "/fill 100 200 97 100 200 153 create:track[shape=zo]"):
+        if c == "wait":  # the land has to be there first
+            g.pg.wait_for_timeout(12000)
+            continue
         g.command(c)
         g.pg.wait_for_timeout(700)
     g.command("/setblock 102 200 110 create:track_station{TargetTrack:{X:-2,Y:0,Z:0},TargetDirection:1b,Ortho:0b}")

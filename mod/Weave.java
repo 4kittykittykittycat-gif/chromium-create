@@ -135,6 +135,12 @@ public class Weave implements Opcodes {
         }
         if (c.name.equals("net/minecraftforge/server/ServerLifecycleHooks")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions) if (i instanceof LdcInsnNode l && l.cst instanceof String t && t.startsWith("This server has mods that require Forge"))
             l.cst = "This realm needs the Create mod. Join it with Eaglercraft Online 1.20.1 Create.";
+        String HOOKS = "net/minecraftforge/client/ForgeHooksClient";
+        if (c.name.equals("net/minecraft/world/level/block/state/BlockBehaviour$BlockStateBase")) c.fields.add(new FieldNode(ACC_PUBLIC, "eoSolid", "I", null, null));
+        if (c.name.equals(HOOKS)) {
+            body(find(c, "isBlockInSolidLayer", null), 1, new VarInsnNode(ALOAD, 0), new MethodInsnNode(INVOKESTATIC, "chromiummod/Solid", "is", "(Lnet/minecraft/world/level/block/state/BlockState;)Z"), new InsnNode(IRETURN));
+            find(c, "onModelBake", null).instructions.insert(new MethodInsnNode(INVOKESTATIC, "chromiummod/Solid", "reset", "()V"));
+        }
         // our pause menu has no "Give Feedback" row, where Create puts its button: next to "Options..." then
         if (c.name.equals("com/simibubi/create/infrastructure/gui/OpenCreateMenuButton$MenuRows")) for (MethodNode m : c.methods) for (AbstractInsnNode i : m.instructions) if (i instanceof LdcInsnNode l && "menu.sendFeedback".equals(l.cst)) l.cst = "menu.options";
         // the diving helmet asks "can this Forge refill air" with a method handle. This Forge can.
