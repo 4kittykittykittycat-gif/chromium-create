@@ -65,6 +65,9 @@ def t_create(g):
     check("Create: the millstone makes flour", a, a[:200])
     a = ask(g, "/data get entity @e[type=create:stationary_contraption,limit=1] Pos", r"entity data: \[95", 24)
     check("Create: a bearing turns a block", a, a or "no contraption")
+    prof = P.Profile(g, "next to machines")
+    g.pg.wait_for_timeout(12000)
+    prof.stop()
     s = g.state()
     check("Create: frames per second next to machines", s["fps"] > 0, f"{s['fps']} fps, {g.memory()} MB")
     g.key("e")
@@ -143,6 +146,11 @@ def t_machines(g):
             check("Create: " + what, a, (a or "lever pulled: " + str(pulled))[:300])
         else:
             check("Create: " + what + ", the game goes on", "world" in g.state())
+        print(f"     {name}: {g.state()['fps']} fps", flush=True)
+        if "crop" in name:
+            prof = P.Profile(g, "harvester")
+            g.pg.wait_for_timeout(10000)
+            prof.stop()
     s = g.state()
     check("Create: frames per second", s["fps"] > 0, f"{s['fps']} fps, {g.memory()} MB")
     P.leave(g)
@@ -310,6 +318,7 @@ def t_train(g):
     for z, look in ((111, "south"), (109, "north")):
         g.command(f"/setblock 100 201 {z} create:small_bogey[axis=z]")
         g.command(f"/setblock 100 202 {z} create:controls[facing={look}]")
+        g.command(f"/summon create:super_glue 100 201 {z} {{From:[0d,0d,0d],To:[1d,2d,1d]}}")
     g.pg.wait_for_timeout(1500)
     made = ""
     for turn in range(2):

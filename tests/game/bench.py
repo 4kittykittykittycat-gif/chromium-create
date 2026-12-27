@@ -49,7 +49,11 @@ def t_bench(g):
         g.key(" ", 60)
     p = P.Profile(g, "loading land")
     g.command("/tp @s 200 110 200 45 30")
-    g.pg.wait_for_timeout(75000)
+    began = time.time()
+    while time.time() - began < 420 and g.state()["world"]["chunks"] < 200:
+        g.pg.wait_for_timeout(4000)
+    g.pg.wait_for_timeout(30000)
+    print(f"BENCH land after {time.time() - began:.0f} s", flush=True)
     t = totals(p.cdp.send("Profiler.stop")["profile"])
     print(f"BENCH building the land's picture {ms(t, 'net.minecraft.client.renderer.chunk.ChunkRenderDispatcher$RenderChunk$RebuildTask::doTask'):.0f} ms, {g.state()['world']['chunks']} chunks", flush=True)
     g.shot("place")
@@ -59,9 +63,11 @@ def t_bench(g):
         for _ in range(10):
             g.pg.wait_for_timeout(secs * 100)
             fps.append(g.state()["fps"])
-        t = totals(p.cdp.send("Profiler.stop")["profile"])
+        raw = p.cdp.send("Profiler.stop")["profile"]
+        P.Profile.write(raw, f"bench {turn + 1}, the page", p.at)
+        t = totals(raw)
         frames = sum(fps) / len(fps) * secs
-        print(f"BENCH {turn + 1}: {sum(fps) / len(fps):.0f} fps, tick {ms(t, 'net.minecraft.client.Minecraft::tick') / secs / 20:.2f} ms, picture {ms(t, 'net.minecraft.client.renderer.GameRenderer::render') / frames:.2f} ms, all of the page {(sum(t.values()) and ms(t, '(root)') - ms(t, '(idle)')) / secs / 10:.0f} %", flush=True)
+        print(f"BENCH {turn + 1}: {g.state()['world']['chunks']} chunks, {sum(fps) / len(fps):.0f} fps, tick {ms(t, 'net.minecraft.client.Minecraft::tick') / secs / 20:.2f} ms, picture {ms(t, 'net.minecraft.client.renderer.GameRenderer::render') / frames:.2f} ms, all of the page {(sum(t.values()) and ms(t, '(root)') - ms(t, '(idle)')) / secs / 10:.0f} %", flush=True)
         w.name = f"bench {turn + 1}, the world"
         w.stop()
 
