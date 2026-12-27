@@ -449,4 +449,17 @@ def t_forge(g):
         srv.kill()
 
 
-TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest, "train": t_train, "forge": t_forge}
+def t_firefox(g):
+    """The finished file in Firefox."""
+    import subprocess
+    from pathlib import Path
+    subprocess.run([sys.executable, "-m", "playwright", "install", "--with-deps", "firefox"], stdout=subprocess.DEVNULL)
+    f = next(Path(P.DIST).resolve().glob("Eaglercraft-Online-*.html"))
+    P.BEAT[0] = time.time() + 1200
+    r = subprocess.run([sys.executable, "tests/game/other_browser.py", str(f), str(P.OUT / "firefox.png")], capture_output=True, text=True)
+    P.BEAT[0] = time.time()
+    print(r.stdout[-5000:], r.stderr[-1500:], flush=True)
+    P.check("the game starts in Firefox", r.returncode == 0)
+
+
+TESTS = {"create": t_create, "machines": t_machines, "ponder": t_ponder, "guest": t_guest, "train": t_train, "forge": t_forge, "firefox": t_firefox}

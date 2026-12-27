@@ -94,8 +94,7 @@ public final class Mods {
 			FMLJavaModLoadingContext context = new FMLJavaModLoadingContext(this);
 			this.contextExtension = () -> context;
 			if (info.getModId().equals("flywheel")) { // as in its mods.toml: servers don't need it
-				this.registerExtensionPoint(net.minecraftforge.fml.IExtensionPoint.DisplayTest.class, () -> new net.minecraftforge.fml.IExtensionPoint.DisplayTest(
-						() -> net.minecraftforge.fml.IExtensionPoint.DisplayTest.IGNORESERVERONLY, (version, fromServer) -> true));
+				this.registerExtensionPoint(net.minecraftforge.fml.IExtensionPoint.DisplayTest.class, net.minecraftforge.fml.IExtensionPoint.DisplayTest.IGNORE_ALL_VERSION);
 			}
 			this.configHandler = Optional.of(e -> this.bus.post((net.minecraftforge.eventbus.api.Event) e.self()));
 		}
