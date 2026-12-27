@@ -100,7 +100,7 @@ def pull(g, x, y, z):
     for up, dx, dy, dz in [(u, *d) for u in (2, 5) for d in ((0, 0, -2), (0, 0, 2), (2, 0, 0), (-2, 0, 0), (0, 1, -2), (0, 1, 2), (2, 1, 0), (-2, 1, 0), (0, 1, 0), (0, -2, -1), (1, -1, -2))]:
         g.command(f"/execute anchored eyes run tp @s {x + dx}.5 {y + dy - 1} {z + dz}.5 facing {x}.5 {y}.{up} {z}.5")  # without "anchored" the feet look there
         g.pg.wait_for_timeout(1200)
-        if g.state()["world"]["hit"].startswith("lever"):
+        if g.state()["world"]["hit"] == f"lever {x}, {y}, {z}":
             P.use(g)
             return True
     print("     the lever can't be reached:", g.state()["world"]["hit"], flush=True)
@@ -264,7 +264,9 @@ def t_train(g):
     g.menu()
     P.new_world(g, "Train")
     g.pg.wait_for_timeout(3000)
-    for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/time set 2000", "/tp @s 104 200 125 90 30", "wait", "/fill 94 199 95 108 199 155 smooth_stone", "/tp @s 104 200 110 90 30", "/fill 100 200 97 100 200 153 create:track[shape=zo]"):
+    for _ in range(2):  # fly
+        g.key(" ", 60)
+    for c in ("/gamerule doMobSpawning false", "/gamerule doDaylightCycle false", "/time set 2000", "/tp @s 104 200 125 90 30", "wait", "/fill 94 199 95 108 199 155 smooth_stone", "wait", "/fill 94 199 95 108 199 155 smooth_stone", "/tp @s 104 200 110 90 30", "/fill 100 200 97 100 200 153 create:track[shape=zo]"):
         if c == "wait":  # the land has to be there first
             g.pg.wait_for_timeout(12000)
             continue

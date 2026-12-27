@@ -1698,6 +1698,8 @@ import fresh
 TESTS.update(fresh.TESTS)
 import create
 TESTS.update(create.TESTS)
+import bench
+TESTS.update(bench.TESTS)
 
 
 def watchdog():
