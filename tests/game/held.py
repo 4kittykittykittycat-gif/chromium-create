@@ -7,7 +7,7 @@ from long import ask
 P = sys.modules["__main__"]
 
 MOVES = {"w": "key.forward", "a": "key.left", "s": "key.back", "d": "key.right", "Space": "key.jump", "ShiftLeft": "key.sneak", "ControlLeft": "key.sprint"}
-CODE = {"w": "KeyW", "a": "KeyA", "s": "KeyS", "d": "KeyD"}
+CODE = {"w": "KeyW", "a": "KeyA", "s": "KeyS", "d": "KeyD", "j": "KeyJ"}
 BUTTONS = {"left": "key.attack", "right": "key.use", "middle": "key.pickItem"}
 
 # What a page can do to the game's events. "eat" keeps the real event from the game: the browser never told.
@@ -24,7 +24,8 @@ HELPERS = """(() => { let eat = new Set();
 
 
 def down(s):
-    return set(s["down"]) - {"key.saveToolbarActivator"} if "down" in s else None
+    # only what is tested here: 1.21.9 has debug actions on the same keys (with F3), and mods have their own on W
+    return set(s["down"]) & {*MOVES.values(), *BUTTONS.values()} if "down" in s else None
 
 
 def t_held(g):
@@ -325,9 +326,13 @@ def t_held(g):
         case(f"{len(steps)} random presses, releases, lags and losses", lambda: P.check("held: after every one of them the game holds what is held", not bad, bad))
 
     # 8. what is meant to stay: flying, and a click with Shift
-    g.command("/gamemode creative")
-    g.key("Space", 50); g.key("Space", 50)
-    kb.down("Space"); pg.wait_for_timeout(900); kb.up("Space")
+    ask(g, "/gamemode creative")
+    for _ in range(4):  # two taps start to fly; a slow computer can miss one
+        g.key("Space", 50); g.key("Space", 50)
+        kb.down("Space"); pg.wait_for_timeout(900); kb.up("Space")
+        pg.wait_for_timeout(300)
+        if g.state()["world"]["y"] > y + 1.5:
+            break
     pg.wait_for_timeout(700)
     a = g.state()["world"]
     pg.wait_for_timeout(1500)
@@ -338,7 +343,7 @@ def t_held(g):
     kb.up("ShiftLeft")
     case("down again with Shift", lambda: None)
 
-    # 9. other keys: Jump on G, Sneak on the right Shift, and sneaking that is switched on and off
+    # 9. other keys: Jump on J, Sneak on the right Shift, and sneaking that is switched on and off
     def options(*path):
         g.key("Escape"); g.screen("PauseScreen", 20)
         g.click("Options")
@@ -367,12 +372,12 @@ def t_held(g):
     options("Controls", *(() if old else ("Key Binds",)))
     g.shot("keys")
     try:
-        bind("Space", "g")
+        bind("Space", "j")
         bind("Left Shift", "ShiftRight")
         g.shot("keys-changed")
         out()
-        MOVES.update({"g": "key.jump", "ShiftRight": "key.sneak"})
-        for k in ("g", "ShiftRight"):
+        MOVES.update({"j": "key.jump", "ShiftRight": "key.sneak"})
+        for k in ("j", "ShiftRight"):
             def other():
                 press(k)
                 pg.wait_for_timeout(400)
@@ -385,7 +390,7 @@ def t_held(g):
         P.check("held: the key that was replaced does nothing", ok, said)
         kb.up("Space")
     finally:
-        for k in ("g", "ShiftRight"):
+        for k in ("j", "ShiftRight"):
             MOVES.pop(k, None)
         out()
 
