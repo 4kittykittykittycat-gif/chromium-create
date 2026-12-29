@@ -14,7 +14,7 @@ on:
     paths-ignore: ["**.md"]
 
 permissions:
-  contents: write # the locked pictures go to the branch "out"
+  contents: read
 
 concurrency:
   # a push without a build doesn't stop the build that is running
@@ -118,16 +118,3 @@ jobs:
         if: github.event.repository.private == true
         uses: actions/upload-artifact@v4
         with: { name: "Eaglercraft-Online-${{ env.GAME_VERSION }}", path: web/dist, retention-days: 14 }
-      # pictures and, with [keep], the finished file. Locked like the dump: nobody else can open them
-      - name: Hand over
-        if: always()
-        env: { B: "${{ matrix.part == 2 && 'out2' || 'out' }}${{ github.ref_name != 'main' && '-full' || '' }}" }
-        run: |
-          mkdir -p over up; cp -r test-out over/ 2>/dev/null || true
-          [[ "${{ contains(github.event.head_commit.message, '[keep]') && matrix.part == 1 }}" == true ]] && cp web/dist/Eaglercraft-Online-*.html over/ || true
-          tar c over | gzip -1 | openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER -out all.locked .github/keys/builds.pem
-          split -b 45m all.locked up/out.; cd up; ls -l
-          git init -q; git config user.name build; git config user.email build@users.noreply.github.com; git config http.postBuffer 524288000
-          git remote add o "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY"
-          git checkout -q --orphan $B
-          for f in out.*; do git add "$f"; git commit -qm "part $f of ${GITHUB_SHA::7}"; git push -qf o $B; done

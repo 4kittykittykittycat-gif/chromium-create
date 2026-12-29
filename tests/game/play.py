@@ -1694,6 +1694,8 @@ TESTS["staysfar"] = t_staysfar
 TESTS["staysserver"] = t_staysserver
 import more
 TESTS.update(more.TESTS)
+import held
+TESTS.update(held.TESTS)
 import fresh
 TESTS.update(fresh.TESTS)
 import create
