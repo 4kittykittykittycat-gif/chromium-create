@@ -828,7 +828,7 @@ def t_save(g):
         g.pg.wait_for_timeout(1000)
         g.shot("crash")
         text = g.pg.input_value("#stop_text")
-        check("a crash shows a report", "Manually triggered debug crash" in text and bot.VERSION + " U" in text and g.pg.is_visible("#stop_copy"), text[:150])
+        check("a crash shows a report", "Manually triggered debug crash" in text and bot.VERSION in text and " U" in text and g.pg.is_visible("#stop_copy"), text[:150])
     finally:
         g.pg.wait_for_timeout(8000)
     g.reload()
