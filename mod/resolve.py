@@ -51,6 +51,7 @@ R+=[
 (lambda o,t:'class RenderChunkInfo' in o, lambda o,t:rep(rep(t,'static class RenderChunkInfo','public static class RenderChunkInfo'),'\t\tfinal ChunkRenderDispatcher.RenderChunk chunk','\t\tpublic final ChunkRenderDispatcher.RenderChunk chunk')),
 (lambda o,t:'Mods.FULLBRIGHT' in o, lambda o,t:rep(t,'float v28 = this',f'float v28 = {M}FULLBRIGHT.isOn() ? 15.0F : this')),
 (lambda o,t:'GLINT' in o and 'getRenderPasses' in t, lambda o,t:rep(t,'if (hasAnimatedTexture(v0) && v0.hasFoil())',f'if (hasAnimatedTexture(v0) && v0.hasFoil() && !{M}GLINT.none(false))')),
+(lambda o,t:'GLINT.none(true)' in o, lambda o,t:rep(t,'v7.hasFoil()',f'v7.hasFoil() && !{M}GLINT.none(true)')),
 (lambda o,t:'GLINT' in o and 'if (!v3)' in t, lambda o,t:rep(t,'if (!v3)',f'if (!v3 || {M}GLINT.none(false))')),
 (lambda o,t:'eoDance' in o and 'new Pre(v0, this' in t, lambda o,t:rep(o,'\t\tsuper.render(v0, v1, v2, v3, v4, v5);\n',t)),
 (lambda o,t:'Mods.OLD.blocks' in o and 'onGetArmPose' in t, lambda o,t:o[:o.index('\t\tItemStack v2')]+t),
