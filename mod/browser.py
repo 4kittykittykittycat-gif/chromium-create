@@ -23,3 +23,8 @@ edit(M + "WorldClient.java", ("new Connection(PacketFlow.CLIENTBOUND);\n", "new 
 # realms say in every list, also in our other versions, that they need the mod
 edit("eaglercraftonline/RealmHost.java", ("SharedConstants.getCurrentVersion().getName()", 'SharedConstants.getCurrentVersion().getName() + "-Create"'))
 edit("eaglercraftonline/EaglercraftOnlineBuild.java", ('" by maz_35"', '" by maz_35, Create 6.0.8 by simibubi"'))
+# the chunk thread: Forge's models say themselves which layers they are drawn in. In more than one, or with models of their own, the game builds that piece of land
+edit("eaglercraftonline/TerrainTables.java", ("				if (model == 0) flags |= FOREIGN;\n", """				var layers = Minecraft.getInstance().getBlockRenderer().getBlockModel(s).getRenderTypes(s, RandomSource.create(42L), net.minecraftforge.client.model.data.ModelData.EMPTY).asList();
+				if (layers.size() == 1) layer = Terrain.layer(layers.get(0));
+				if (model == 0 || layers.size() != 1) flags |= FOREIGN;
+"""))
