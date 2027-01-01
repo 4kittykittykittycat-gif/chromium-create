@@ -109,6 +109,10 @@ def pull(g, x, y, z):
     for up, dx, dy, dz in [(u, *d) for u in (2, 5) for d in ((0, 0, -2), (0, 0, 2), (2, 0, 0), (-2, 0, 0), (0, 1, -2), (0, 1, 2), (2, 1, 0), (-2, 1, 0), (0, 1, 0), (0, -2, -1), (1, -1, -2))]:
         g.command(f"/execute anchored eyes run tp @s {x + dx}.5 {y + dy - 1} {z + dz}.5 facing {x}.5 {y}.{up} {z}.5")  # without "anchored" the feet look there
         g.pg.wait_for_timeout(1200)
+        if g.state()["world"]["y"] < y + dy - 2:  # touching a block ends the flight, then the player sinks
+            fly(g, y)
+            g.command(f"/execute anchored eyes run tp @s {x + dx}.5 {y + dy - 1} {z + dz}.5 facing {x}.5 {y}.{up} {z}.5")
+            g.pg.wait_for_timeout(1200)
         if g.state()["world"]["hit"] == f"lever {x}, {y}, {z}":
             P.use(g)
             return True
