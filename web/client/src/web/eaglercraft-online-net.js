@@ -201,6 +201,7 @@
 		window.addEventListener("message", function (e) {
 			if (e.source !== window.parent || e.origin !== location.origin || !e.data || e.data.type !== "eo:account") return;
 			var d = e.data, a = d.account || null;
+			window.__eaglercraftOnlineSaid = { cape: d.cape, crown: d.crown, hat: d.hat, hats: d.hats, capes: d.capes, edit: d.edit }; // chromium-look.js comes later in this page, it may have missed it
 			launcher = a && a.kind ? { kind: String(a.kind), name: String(a.name || ""), uuid: String(a.uuid || "") } : { kind: "default", name: "", uuid: "" };
 			if (launcher.kind === "default" && launcher.name) launcher.kind = "profile"; // the launcher's own profile: its name and Wardrobe skin
 			if (launcher.kind === "java" && d.token) applyJava({ token: String(d.token), expires: +d.expires || Date.now() + 3600000, id: launcher.uuid, name: launcher.name });
@@ -209,7 +210,7 @@
 			skinSlim = d.model === "slim"; skinFor = launcher.name;
 			rev++;
 		});
-		askLauncher();
+		(function again(n) { if (launcher) return; askLauncher(); setTimeout(again, Math.min(5000, 400 * n), n + 1); })(1); // until there is an answer
 		setInterval(function () { if (launcher && launcher.kind === "java" && session.expires && session.expires - Date.now() < 3600000) askLauncher(); }, 600000);
 	}
 	window.__eaglercraftOnlineInLauncher = function () { return inLauncher ? "1" : ""; };
@@ -496,10 +497,14 @@
 		if (/^[A-Za-z0-9_]{3,16}$/.test(name)) b.mcName = name;
 		return fetch(API + "/api/inbox", { method: "POST", credentials: "omit", cache: "no-store", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify(b) }).then(function (r) { return r.json(); });
 	}
+	/* Is this player on the same server on Chromium Client? (chromium-look.js) */
+	window.__eaglercraftOnlineHere = function (name) { return ("\n" + S.out + "\n" + seen.out).indexOf("\n" + name + ":") >= 0; };
 	/* arg: "<server address or empty>\t<name in game>". Returns "name:kind" lines (kind: owner, media, player). */
 	window.__eaglercraftOnlineTag = function (arg) {
 		var p = String(arg).split("\t"), key = serverKey(p[0]), name = p[1] || "", now = Date.now(), tok = token();
-		if (key !== S.key) { S.key = key; S.out = ""; S.at = 0; S.wait = 0; }
+		if (key !== S.key) { S.key = key; S.out = ""; S.at = 0; S.wait = 0; S.in = S.srv = ""; }
+		// the voice chat (chromium-room.js) may go in as soon as the account server knows that I am here
+		if (window.__chromiumRoom) window.__chromiumRoom.here(key, name, S.srv, tok ? !!key && S.in === key : null);
 		if (!tok) { S.out = ""; return ""; }
 		if (!key) {
 			// left the server: say so once, so the tag doesn't stay behind for others
@@ -508,7 +513,9 @@
 		}
 		if (S.busy || now - S.at < S.wait) return S.out;
 		S.busy = true; S.at = now; S.wait = EVERY;
-		publicName(key).then(function (srv) { return post(tok, srv, name); }).then(function (d) {
+		publicName(key).then(function (srv) {
+			return post(tok, srv, name).then(function (d) { if (d && d.ok && S.key === key) { S.in = key; S.srv = srv; } return d; });
+		}).then(function (d) {
 			S.busy = false; S.told = true;
 			if (S.key !== key) return;
 			if (!d || !d.ok) { S.out = ""; return; }
@@ -561,3 +568,13 @@
 		});
 	}
 })();
+
+/* Client mods: what is on, where it is and how it is set, one line per mod. The same place for every version on this site. */
+window.__eaglercraftOnlineMods = function (s) {
+	try { if (s) localStorage.setItem("eaglercraftOnline.mods.v1", s); else return localStorage.getItem("eaglercraftOnline.mods.v1") || ""; } catch (e) { }
+	return "";
+};
+window.__eaglercraftOnlineClock = function (form) {
+	var d = new Date(), h = d.getHours(), m = ("0" + d.getMinutes()).slice(-2);
+	return form === "24" ? ("0" + h).slice(-2) + ":" + m : (h % 12 || 12) + ":" + m + (h < 12 ? " AM" : " PM");
+};

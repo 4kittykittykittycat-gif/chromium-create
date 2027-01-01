@@ -78,17 +78,18 @@ jobs:
           scripts/package.sh
       - name: Start it in Chrome
         env: { MESSAGE: "${{ github.event.head_commit.message || format('tests: {0}', inputs.tests) }}" }
-        timeout-minutes: 220
+        timeout-minutes: 285
         run: |
           pip install -q playwright websockets pillow numpy
           python3 tests/game/wisp.py > wisp.log 2>&1 &
           python3 tests/game/hub.py 8127 25570 > hub.log 2>&1 &
           export SERVER_DIR=$PWD/cache/dl/server
+          rm -rf "${SERVER_DIR:?}/world"  # the folder is kept between runs, and a world with old teams in it made the tag test red
           tests/game/server.sh $SERVER_DIR > server.log 2>&1 &
           # "tests: menu world" in the commit message runs only those
           only=$(sed -n 's/.*tests:\([a-z |]*\).*/\1/p' <<< "$MESSAGE" | head -1 | cut -d'|' -f${{ matrix.part }})
           # "tests: long long file" is the long test twice in a row, on the one file that players get
-          [[ $only == *long* ]] && t=12600 || t=14000
+          [[ $only == *long* ]] && t=12600 || t=16500
           TEST_SECONDS=$t python3 tests/game/play.py web/dist test-out $only
       - name: Console output
         if: always()

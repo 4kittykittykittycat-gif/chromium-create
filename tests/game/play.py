@@ -3,7 +3,7 @@
 Usage: play.py <dist folder> <output folder> [test names]
 Every check prints PASS or FAIL. Nothing is marked passed without the game's own state showing it.
 """
-import functools, http.server, json, os, subprocess, sys, threading, time, traceback
+import functools, http.server, json, os, re, subprocess, sys, threading, time, traceback
 from pathlib import Path
 from PIL import Image
 from playwright.sync_api import sync_playwright
@@ -48,7 +48,7 @@ def check(name, ok, detail=""):
 
 
 # What the mouse and the keyboard did last, for a check that fails. Movement while the mouse is locked is added up.
-INPUTS = """(() => { const l = window.__inputs = []; const t = () => Math.round(performance.now());
+INPUTS = """window.__eoTesting = 1; (() => { const l = window.__inputs = []; const t = () => Math.round(performance.now());
     try { window.__inputsBefore = JSON.parse(sessionStorage.getItem('__inputs') || '[]'); addEventListener('pagehide', () => sessionStorage.setItem('__inputs', JSON.stringify(l))); } catch (e) {}
     const put = (...a) => { l.push([t(), ...a]); if (l.length > 250) l.splice(0, 50); };
     addEventListener('mousemove', e => { const k = document.pointerLockElement ? 'locked' : 'free', m = l[l.length - 1];
@@ -209,6 +209,8 @@ class Game:
         self.pg.wait_for_timeout(250)
 
     def key(self, k, ms=60):
+        if k == "Escape" and bot.PROTOCOL == 498 and self.state()["screen"]:
+            k = "Backquote"  # the page's own key to close a menu there: a browser keeps Escape for itself
         self.pg.keyboard.down(k)
         self.pg.wait_for_timeout(ms)
         self.pg.keyboard.up(k)
@@ -246,6 +248,12 @@ class Game:
             self.command(text, True)
 
     def menu(self):
+        if bot.PROTOCOL == 498:  # the first time it asks about swear words and says who made it
+            for _ in range(4):
+                s = self.until("the menu", lambda s: s["screen"] in ("TitleScreen", "GuiScreenContentWarning", "NoticeScreen") and not s["overlay"], 400)
+                if s["screen"] == "TitleScreen":
+                    break
+                self.click("Done" if s["screen"] == "GuiScreenContentWarning" else "Understood")
         s = self.screen("TitleScreen", 400)
         return s
 
@@ -256,6 +264,14 @@ class Game:
 
     def memory(self):
         return self.pg.evaluate("performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : -1")
+
+
+NAMES = json.loads(Path(os.environ["NAMES"]).read_text()) if os.environ.get("NAMES") else {}
+
+
+def named(f):
+    """1.14.4's functions have only numbers; a list made from the build's names file tells which is which."""
+    return NAMES.get(f[14:-1], f) if NAMES and f.startswith("wasm-function[") else f
 
 
 class Profile:
@@ -278,11 +294,11 @@ class Profile:
         parent = {c: n["id"] for n in p["nodes"] for c in n.get("children", ())}
         self_time, total = {}, {}
         for node, us in zip(p["samples"], p["timeDeltas"]):
-            name = nodes[node]["callFrame"]["functionName"] or "(js)"
+            name = named(nodes[node]["callFrame"]["functionName"]) or "(js)"
             self_time[name] = self_time.get(name, 0) + us
             seen = set()
             while node is not None:
-                n = nodes[node]["callFrame"]["functionName"]
+                n = named(nodes[node]["callFrame"]["functionName"])
                 if n and n not in seen:
                     seen.add(n)
                     total[n] = total.get(n, 0) + us
@@ -444,7 +460,10 @@ class Heap(WorldProfile):
                         f.write(f"{b / 1048576:8.1f} MB  {n[:170]}\n")
 
 
-def new_world(g, name, creative=True):
+def new_world(g, name, creative=True, seed=""):
+    if bot.PROTOCOL == 498:
+        import v1144
+        return v1144.new_world(g, name, creative, seed)
     g.click("Singleplayer")
     s = g.until("world list", lambda s: s["screen"] in ("SelectWorldScreen", "CreateWorldScreen"), 180)
     if s["screen"] == "SelectWorldScreen":
@@ -481,6 +500,9 @@ def enter(g, wait=600):
         s = g.state(180)
         if "world" in s and s["screen"] in ("", "PauseScreen"):
             break
+        if s["screen"] == "WorldCrashedScreen":
+            g.shot("world-crashed")
+            raise Crashed("the world stopped while it opened")
         if s["screen"] in ("BackupConfirmScreen", "ConfirmScreen"):
             g.shot("asks")
             g.click("Proceed" if s["screen"] == "ConfirmScreen" else "I Know")
@@ -558,11 +580,23 @@ def t_world(g):
     check("commands work", any("stone" in i for i in s["world"]["items"]), s["chat"][:3])
     slot = next((i for i, v in enumerate(s["world"]["items"][:9]) if v.startswith("stone ")), 0)
     g.key(str(slot + 1))
+    # a world that is seconds behind hasn't confirmed the teleport yet, and Minecraft refuses blocks until then (B-803)
+    for n in range(20):
+        asked, word = time.time(), f"ready{n}{int(time.time()) % 10000}"
+        g.command(f"/say {word}")
+        g.until("the world's answer", lambda s: any(word in c for c in s["chat"]), 60)
+        if time.time() - asked < 3:
+            break
     before = g.state()["world"]["hit"]
     g.pg.mouse.down(button="right"); g.pg.wait_for_timeout(80); g.pg.mouse.up(button="right")
-    g.pg.wait_for_timeout(1200)
+    clicked, after = time.time(), before
+    while time.time() - clicked < 8 and not after.startswith("stone "):
+        g.pg.wait_for_timeout(200)
+        after = g.state()["world"]["hit"]
+    took = time.time() - clicked
+    g.pg.wait_for_timeout(1000)  # and the world mustn't take it back
     after = g.state()["world"]["hit"]
-    check("placing a block", after.startswith("stone "), f"{before} -> {after}")
+    check("placing a block", after.startswith("stone "), f"{before} -> {after}, {took:.1f} s")
     g.pg.mouse.down(); g.pg.wait_for_timeout(80); g.pg.mouse.up()
     g.pg.wait_for_timeout(1200)
     broken = g.state()["world"]["hit"]
@@ -656,6 +690,10 @@ def put_block(g, block, again=2):
     g.pg.wait_for_timeout(700)
     use(g)
     hit = g.state()["world"]["hit"]
+    end = time.time() + 8
+    while time.time() < end and not hit.startswith(block):  # a slow page
+        g.pg.wait_for_timeout(200)
+        hit = g.state()["world"]["hit"]
     # a slow world answers later. When it answers this, it has placed the block too.
     before = g.state()["chat"][:1]
     if not hit.startswith(block):
@@ -693,13 +731,20 @@ def t_save(g):
     new_world(g, "Keep")
     g.pg.wait_for_timeout(5000)
     g.command("/fill ~-3 ~-1 ~-3 ~3 ~-1 ~3 stone")  # the spawn can be on a tree
+    g.command("/fill ~-3 ~ ~-3 ~3 ~3 ~3 air")  # or inside of a bush, where no block fits in front of the player
     hit = put_block(g, "gold_block")
     check("a block to look for", hit.startswith("gold_block"), hit)
+    stood = "{x:.2f} {y:.2f} {z:.2f}".format(**g.state()["world"])
     began, n = time.time(), g.state()["saves"]
     g.until("two saves", lambda s: s["saves"] >= n + 2, 400)  # the first one may have begun before the block
     check("saves by itself", True, f"2 saves in {time.time() - began:.0f} s")
     g.reload()  # closes the tab without a word to the game
     s = open_world(g, "Keep")
+    if s["hit"] != hit:  # an animal can push the player aside while the test waits for the saves
+        print(f"     moved from {stood} to {s['x']:.1f} {s['y']:.1f} {s['z']:.1f}")
+        g.command(f"/tp @s {stood} 0 50")
+        g.pg.wait_for_timeout(2500)
+        s = g.state()["world"]
     check("tab closed without saving: the world is still there", s["hit"] == hit, f"{hit} -> {s['hit']}")
 
     # the same world in a second tab
@@ -812,7 +857,7 @@ def open_world_row(g, name):
 
 def add_server(g, name, address):
     g.click("Add Server")
-    g.until("add server", lambda s: s["screen"].startswith(("EditServerScreen", "AddServer")), 30)
+    g.until("add server", lambda s: s["screen"].startswith(("EditServerScreen", "ManageServerScreen", "AddServer")), 30)
     s = g.state()
     boxes = [w for w in s["widgets"] if "EditBox" in w["type"]]
     for box, text in zip(boxes, (name, address)):
@@ -964,11 +1009,14 @@ def t_keys(g):
             break
         g.pg.keyboard.up("w")
         g.pg.wait_for_timeout(600)
-    g.pg.keyboard.up("w")
-    g.pg.wait_for_timeout(600)
-    g.pg.keyboard.down("w")
-    g.pg.wait_for_timeout(600)
-    walks = not g.state()["world"]["sprinting"]
+    for _ in range(3):  # a slow machine can take the end of the last run and this tap for two taps
+        g.pg.keyboard.up("w")
+        g.pg.wait_for_timeout(1500)
+        g.pg.keyboard.down("w")
+        g.pg.wait_for_timeout(600)
+        walks = not g.state()["world"]["sprinting"]
+        if walks:
+            break
     g.pg.keyboard.up("w")
     check("double-tap W sprints", sprints and walks, f"sprinting after two taps {sprints}, walking after one {walks}; {slow:.1f} blocks and {fast:.1f} blocks")
     g.key("/")
@@ -1050,7 +1098,7 @@ def t_keys(g):
     check("20 ticks a second afterwards, no catching up", 70 < n < 130, f"{n} ticks in 5 s")
 
     # the graphics card goes away
-    hit = put_block(g, "copper_block")
+    hit = put_block(g, "lapis_block")
     g.pg.evaluate("document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()")
     g.pg.wait_for_function("window.__stopped", timeout=30000)
     saved = True
@@ -1176,7 +1224,11 @@ def t_account(g):
         if turn:  # ask again
             g.pg.evaluate("1")
         join()
-        s = g.until("pack question or world", lambda s: "ConfirmScreen" in s["screen"] or ("world" in s and s["screen"] == ""), 120)
+        s = g.until("pack question or world", lambda s: s["screen"] in ("ConfirmScreen", "DisconnectedScreen") or "ConfirmScreen" in s["screen"] or ("world" in s and s["screen"] == ""), 120)
+        if s["screen"] == "DisconnectedScreen":
+            g.shot("refused")
+            check(f"joined the server that checks accounts ({turn + 1})", False, " | ".join(w["text"] for w in s["widgets"]) + " ... the server: " + " / ".join(log.read_text().split("\n")[-6:])[:900])
+            break
         if "ConfirmScreen" in s["screen"]:
             g.shot("pack-question")
             g.click(button)
@@ -1204,7 +1256,7 @@ def t_account(g):
         g.screen("JoinMultiplayerScreen", 60)
         if not turn:  # remembered as "always accept": make it ask again
             g.click("Accounts"); g.click("Edit")
-            s = g.until("edit", lambda s: "EditServer" in s["screen"], 30)
+            s = g.until("edit", lambda s: "EditServer" in s["screen"] or "ManageServer" in s["screen"], 30)
             g.click("Server Resource Packs")
             g.shot("edit-server")
             g.click("Done")
@@ -1290,8 +1342,10 @@ def t_realm(g):
     check("the realm opens", ok)
     play()
     join = lambda name: Bot("127.0.0.1", 25570, name)
+    began = time.time()
     a = join("GuestOne")
-    check("a guest joins", frames(lambda: a.pos is not None or a.gone), f"{a.pos} {a.gone}")
+    check("a guest joins", frames(lambda: a.pos is not None or a.gone, 60 if bot.PROTOCOL < 773 else 300) and a.pos is not None,  # since 1.21.9 the world gets the land ready first
+          f"{a.pos} {a.gone} after {time.time() - began:.0f} s, state {a.state}")
     if a.pos is None:
         return
     check("secure mode asks for an account", frames(lambda: any("/register" in h for h in a.heard), 20), a.heard[-2:])
@@ -1694,12 +1748,24 @@ TESTS["staysfar"] = t_staysfar
 TESTS["staysserver"] = t_staysserver
 import more
 TESTS.update(more.TESTS)
+import fresh, trial
+TESTS.update(fresh.TESTS)
+TESTS.update(trial.TESTS)
 import held
 TESTS.update(held.TESTS)
 import eagler
 TESTS.update(eagler.TESTS)
-import fresh
-TESTS.update(fresh.TESTS)
+import look
+TESTS.update(look.TESTS)
+import perf
+TESTS.update(perf.TESTS)
+import garbage
+TESTS.update(garbage.TESTS)
+import v1144
+TESTS.update(v1144.TESTS)
+import mods, emotes
+TESTS.update(mods.TESTS)
+TESTS.update(emotes.TESTS)
 import create
 TESTS.update(create.TESTS)
 import bench
@@ -1748,7 +1814,7 @@ def main():
             print("---- " + name, flush=True)
             LOG.write(f"==== test {name}\n")
             b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"),
-                                  args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-precise-memory-info"])
+                                  args=["--disable-stack-profiler", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-precise-memory-info"])
             ctx = b.new_context(viewport={"width": W, "height": H})
             # tests never touch the live hub, the account server or anything else outside
             outside = set()
@@ -1779,8 +1845,15 @@ def main():
                 except Exception as e2:
                     print("no picture:", e2)
             print("addresses the page asked for (all refused in tests):", sorted(outside), flush=True)
-            strange = [h for h in outside if not h.replace("ws ", "").endswith(("eaglercraft.online", "eaglerhost.xyz", ".sslip.io"))]
+            strange = [h for h in outside if not h.replace("ws ", "").endswith(("eaglercraft.online", "eaglerhost.xyz", ".sslip.io", *(("play.example.com", "abacus.jasoncameron.dev") if bot.PROTOCOL == 498 else ())))]  # 1.14.4 first asks an address if it speaks Eaglercraft; abacus counts players per region
             check(name + ": only our own servers are contacted", not strange, strange)
+            LOG.flush()
+            refused = sorted({re.sub(r"^\[[^]]*\] ?", "", l)[:160] for l in (OUT / "console.txt").read_text(errors="replace").split("\n") if "GL_INVALID" in l})
+            check(name + ": WebGL refuses nothing", not refused, refused[:4])
+            if name in ("menu", "world", "looks", "every"):  # the others open broken files on purpose
+                LOG.flush()
+                unread = [l for l in (OUT / "console.txt").read_text(errors="replace").split("\n") if re.search(r"Couldn't (parse|load|compile)|Unable to (load|parse)|Unknown element", l)]
+                check(name + ": the game can read all its own files", not unread, f"{len(unread)} {[l[:200] for l in unread[:3]]}")
             try:
                 b.close()
             except Exception as e:

@@ -89,10 +89,20 @@ other("net/minecraft/world/level/storage/PrimaryLevelData", "CompoundTag.CODEC.p
 other("net/minecraft/client/resources/SkinManager", "	public Supplier<PlayerSkin> lookupInsecure", None)
 other("net/minecraft/client/resources/SkinManager", "	public PlayerSkin getInsecureSkin(", None)
 other("net/minecraft/client/multiplayer/PlayerInfo", "		Minecraft v1 = Minecraft.getInstance();", None)
+other("net/minecraft/client/multiplayer/PlayerInfo", "		return this.skinLookup.get();", None)
 
 # --- statements of edits_1204.py that change a file as text
 skip('f = R / "net/minecraft/commands/ParserUtils.java"', 'edit("net/minecraft/server/network/ServerCommonPacketListenerImpl"')
 
+skip("edit(DISPATCH,")  # chunks: older names
+other("net/minecraft/client/renderer/LevelRenderer", '		this.minecraft.getProfiler().push("populate_sections_to_compile");\n', swap(("populate_sections_to_compile", "populate_chunks_to_compile"), ("this.visibleSections", "this.renderChunksInFrustum")))
+# --- client mods: no sprites yet, and the wheel only goes up and down
+other("net/minecraft/client/renderer/LevelRenderer", "				VertexConsumer v53 = v22.getBuffer(", swap(("v53 = v22.", "v50 = v20.")))  # the block outline
+SPRITE = ("v0.blitSprite(CROSSHAIR_SPRITE, (this.screenWidth - 15) / 2, (this.screenHeight - 15) / 2, 15, 15);", "v0.blit(GUI_ICONS_LOCATION, (this.screenWidth - 15) / 2, (this.screenHeight - 15) / 2, 0, 0, 15, 15);")
+other("net/minecraft/client/gui/Gui", "					v0.blitSprite(CROSSHAIR_SPRITE,", swap(SPRITE))
+WHEEL = ("			boolean v3 = this.minecraft.options.discreteMouseScroll().get();\n", "			double v3 = (this.minecraft.options.discreteMouseScroll().get()")
+other("net/minecraft/client/MouseHandler", "			boolean v3 = this.minecraft.options.discreteMouseScroll()", swap(WHEEL))
+other("net/minecraft/client/renderer/GameRenderer", "				if (!this.minecraft.options.hideGui || this.minecraft.screen != null) {\n					this.renderItem", swap(("EmoteWheel.draw(v10)", "EmoteWheel.draw(v8)")))
 base("1.20.4")
 
 # --- only for graphics drivers that mix up commas and points
@@ -149,9 +159,37 @@ edit(MC,
 PROFILE = "net.lax1dude.eaglercraft.v1_8.profile.EaglerProfile"
 edit("net/minecraft/client/multiplayer/PlayerInfo",
      ("				}, true);", "				}, !" + HOSTED + "EaglerHosted.isActive()); // signatures can't be checked here, and a skin is only a picture"),
-     ("	public String getModelName() {\n", "	private boolean eoIsMe() {\n		return " + HOSTED + "EaglerHosted.isActive() && this.profile.getId() != null && (this.profile.getId().equals(Minecraft.getInstance().getUser().getProfileId())\n			|| Minecraft.getInstance().getConnection() != null && this.profile.getId().equals(Minecraft.getInstance().getConnection().getLocalGameProfile().getId())); // servers may give another id\n	}\n\n	public String getModelName() {\n		if (this.eoIsMe()) {\n			return " + PROFILE + ".getPlayerSkin().model().id();\n		}\n\n"),
-     *((f"	public ResourceLocation {n}() {{\n", f"	public ResourceLocation {n}() {{\n		if (this.eoIsMe()) {{\n			return {PROFILE}.getPlayerSkin().{w}();\n		}}\n\n")
-       for n, w in (("getSkinLocation", "texture"), ("getCapeLocation", "capeTexture"), ("getElytraLocation", "elytraTexture"))))
+     ("""		return this.skinModel == null ? DefaultPlayerSkin.getSkinModelName(this.profile.getId()) : this.skinModel;
+	}
+""", """		return this.eoSkin().model().id();
+	}
+
+	private net.minecraft.client.resources.PlayerSkin eoGiven;
+
+	/** What this player is drawn with: your own skin from Edit Profile, the server's one, or what they picked in the launcher's Wardrobe. */
+	private net.minecraft.client.resources.PlayerSkin eoSkin() {
+		if (HOSTEDEaglerHosted.isActive() && this.profile.getId() != null && (this.profile.getId().equals(Minecraft.getInstance().getUser().getProfileId())
+			|| Minecraft.getInstance().getConnection() != null && this.profile.getId().equals(Minecraft.getInstance().getConnection().getLocalGameProfile().getId()))) { // servers may give another id
+			return eaglercraftonline.ChromiumLook.of(this.profile, PROFILE.getPlayerSkin());
+		}
+
+		this.registerTextures();
+		ResourceLocation skin = MoreObjects.firstNonNull(this.textureLocations.get(Type.SKIN), DefaultPlayerSkin.getDefaultSkin(this.profile.getId()));
+		ResourceLocation cape = this.textureLocations.get(Type.CAPE), elytra = this.textureLocations.get(Type.ELYTRA);
+		boolean slim = "slim".equals(this.skinModel == null ? DefaultPlayerSkin.getSkinModelName(this.profile.getId()) : this.skinModel);
+		net.minecraft.client.resources.PlayerSkin.Model model = slim ? net.minecraft.client.resources.PlayerSkin.Model.SLIM : net.minecraft.client.resources.PlayerSkin.Model.WIDE;
+		if (this.eoGiven == null || this.eoGiven.texture() != skin || this.eoGiven.capeTexture() != cape || this.eoGiven.elytraTexture() != elytra || this.eoGiven.model() != model) {
+			this.eoGiven = new net.minecraft.client.resources.PlayerSkin(skin, null, cape, elytra, model, false);
+		}
+
+		return HOSTEDEaglerHosted.isActive() ? eaglercraftonline.ChromiumLook.of(this.profile, this.eoGiven) : this.eoGiven;
+	}
+""".replace("HOSTED", HOSTED).replace("PROFILE", PROFILE)),
+     ("""		this.registerTextures();
+		return MoreObjects.firstNonNull(this.textureLocations.get(Type.SKIN), DefaultPlayerSkin.getDefaultSkin(this.profile.getId()));
+""", "		return this.eoSkin().texture();\n"),
+     ("		this.registerTextures();\n		return this.textureLocations.get(Type.CAPE);\n", "		return this.eoSkin().capeTexture();\n"),
+     ("		this.registerTextures();\n		return this.textureLocations.get(Type.ELYTRA);\n", "		return this.eoSkin().elytraTexture();\n"))
 
 # --- downloads: the size is known when everything is here
 edit("net/minecraft/util/HttpUtil",
@@ -174,6 +212,17 @@ ours("eaglercraftonline/RealmGuard",
 ours("eaglercraftonline/RealmPeers",
      ("PacketFlow.SERVERBOUND, null)", "PacketFlow.SERVERBOUND)"),
      ("		c.configurePacketHandler(pipeline);\n		c.setListenerForServerboundHandshake(", "		pipeline.addLast(\"packet_handler\", c);\n		c.setListener("))
+ours("eaglercraftonline/mods/Game", ("formatDuration(e, 1.0F, mc.level == null ? 20.0F : mc.level.tickRateManager().tickrate())", "formatDuration(e, 1.0F)"), ("		Minecraft mc = Minecraft.getInstance();\n", ""))
+ours("eaglercraftonline/mods/Mods", ("mc.getDebugOverlay().showDebugScreen()", "mc.options.renderDebug"))
+ours("eaglercraftonline/mods/FlatScreen", ("mouseScrolled(double x, double y, double dx, double by)", "mouseScrolled(double x, double y, double by)"))
+ours("eaglercraftonline/mods/Game",  # where the pictures are in icons.png
+     ('{ new ResourceLocation("hud/food_empty"), new ResourceLocation("hud/food_half"), new ResourceLocation("hud/food_full") }', "{ 16 << 8 | 27, 61 << 8 | 27, 52 << 8 | 27 }"),
+     ('{ new ResourceLocation("hud/food_empty_hunger"), new ResourceLocation("hud/food_half_hunger"), new ResourceLocation("hud/food_full_hunger") }', "{ 133 << 8 | 27, 97 << 8 | 27, 88 << 8 | 27 }"),
+     ('HEART = new ResourceLocation("hud/heart/full"), HALF_HEART = new ResourceLocation("hud/heart/half")', "HEART = 52 << 8, HALF_HEART = 61 << 8"),
+     ("	private static final ResourceLocation[] FOOD", '	private static final ResourceLocation ICONS = new ResourceLocation("textures/gui/icons.png");\n	private static final int[] FOOD'),
+     ("	private static final ResourceLocation[] HUNGER", "	private static final int[] HUNGER"), ("	private static final ResourceLocation HEART", "	private static final int HEART"),
+     ("	private static void picture(ResourceLocation p,", "	private static void picture(int p,"),
+     ("Flat.g.blitSprite(p, x, y, 9, 9);", "Flat.g.blit(ICONS, x, y, p >> 8, p & 255, 9, 9);"))
 ours("eaglercraftonline/RealmsScreen", ("super(mc, width, height, y, 36);", "super(mc, width, height, y, y + height, 36);"))
 ours("eaglercraftonline/EaglercraftOnlineAccounts",
      ("new User(name, id == null ? UUIDUtil.createOfflinePlayerUUID(name) : id, start", "new User(name, UndashedUuid.toString(id == null ? UUIDUtil.createOfflinePlayerUUID(name) : id), start"))
@@ -183,6 +232,15 @@ ours("net/lax1dude/eaglercraft/v1_8/minecraft/WorldClient",
      ("PacketFlow.CLIENTBOUND, null)", "PacketFlow.CLIENTBOUND)"),
      ("		c.configurePacketHandler(pipeline);\n", "		pipeline.addLast(\"packet_handler\", c);\n"),
      ("mc.disconnect(screen);", "mc.clearLevel(screen);"))
+ours("eaglercraftonline/ChromiumLook", ("texture(p.getSkin())", "p.getSkinTextureLocation()"))
+ours("eaglercraftonline/voice/Flat", ("DefaultPlayerSkin.getDefaultTexture()", "DefaultPlayerSkin.getDefaultSkin()"), ("i.getSkin()", "i.getSkinLocation()"))
+ours("eaglercraftonline/Room", ("mc.getDebugOverlay().showDebugScreen()", "mc.options.renderDebug"))
+OLD = (("SectionRenderDispatcher", "ChunkRenderDispatcher"), ("SectionBufferBuilderPack", "ChunkBufferBuilderPack"), ("CompiledSection", "CompiledChunk"), ("RenderSection", "RenderChunk"))
+edit("net/minecraft/client/renderer/chunk/ChunkRenderDispatcher", *pairs("1.20.4", "edit(DISPATCH,", *OLD))
+edit("net/minecraft/client/renderer/"  "LevelRenderer", ("	static class RenderChunkInfo {\n		final ChunkRenderDispatcher.RenderChunk chunk;\n", "	public static class RenderChunkInfo {\n		public final ChunkRenderDispatcher.RenderChunk chunk;\n"))
+rename("eaglercraftonline/Terrain",
+     ("import net.minecraft.client.renderer.chunk.SectionRenderDispatcher.RenderSection;\n", "import net.minecraft.client.renderer.LevelRenderer.RenderChunkInfo;\nimport net.minecraft.client.renderer.chunk.ChunkRenderDispatcher.RenderChunk;\n"),
+     ("List<RenderSection> visible", "List<RenderChunkInfo> visible"), ("RenderSection s = visible.get(i);", "RenderChunk s = visible.get(i).chunk;"), ("visible.get(i).eoSlot", "visible.get(i).chunk.eoSlot"), ("RenderSection", "RenderChunk"))
 ours("net/lax1dude/eaglercraft/v1_8/profile/EaglerProfile", ("readCompressed(new EaglerInputStream(profileStorage), NbtAccounter.UNLIMITED)", "readCompressed(new EaglerInputStream(profileStorage))"))
 T = '		COUNTS.put("net.minecraft.world.entity.'
 ours("net/minecraft/network/syncher/EntityDataLayout",  # scripts/dev/entity_layout.py 1.20.1

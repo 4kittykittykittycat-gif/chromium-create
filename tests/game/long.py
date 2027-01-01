@@ -75,7 +75,9 @@ def play_world(g, survival=True):
     x, y, z = int(w["x"] // 1), int(w["y"] // 1), int(w["z"] // 1)
     # a flat place of our own, high up, so results don't depend on the seed (once it was the bottom of the sea)
     y = max(y, 120)
-    ask(g, "/gamemode creative", f"/fill {x - 9} {y - 1} {z - 9} {x + 9} {y - 1} {z + 9} stone", f"/fill {x - 9} {y} {z - 9} {x + 9} {y + 5} {z + 9} air", f"/tp @s {x + 0.5} {y} {z + 0.5}", "/time set day", "/weather clear", "/gamerule doMobSpawning false")
+    ask(g, "/gamemode creative", f"/fill {x - 9} {y - 1} {z - 9} {x + 9} {y - 1} {z + 9} stone", f"/fill {x - 9} {y} {z - 9} {x + 9} {y + 20} {z + 9} air",
+        *[f"/fill {p} barrier" for p in (f"{x - 10} {y} {z - 10} {x - 10} {y + 20} {z + 10}", f"{x + 10} {y} {z - 10} {x + 10} {y + 20} {z + 10}", f"{x - 10} {y} {z - 10} {x + 10} {y + 20} {z - 10}", f"{x - 10} {y} {z + 10} {x + 10} {y + 20} {z + 10}")],  # a spring in a mountain next to it carried the player away
+        f"/tp @s {x + 0.5} {y} {z + 0.5}", "/time set day", "/weather clear", "/gamerule doMobSpawning false")
     home = f"/tp @s {x + 0.5} {y} {z + 0.5}"
 
     # dig and build
@@ -276,7 +278,9 @@ def twenty(g):
     # 1.21's experiment is off unless a player turns it on
     ask(g, "/give @s crafter")
     chat = g.state()["chat"]
-    check("1.21 experiment is off", not any(i.startswith("crafter") for i in world(g)["items"]), chat[:1])
+    crafter = any(i.startswith("crafter") for i in world(g)["items"])
+    new = P.bot.PROTOCOL >= 767  # part of the game since 1.21
+    check("1.21: the crafter is there" if new else "1.21 experiment is off", crafter == new, chat[:1])
     ask(g, "/clear", home)
 
 

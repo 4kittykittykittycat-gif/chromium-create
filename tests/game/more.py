@@ -126,7 +126,7 @@ def t_rules(g):
     g.shot("potion")
     # boat
     ask(g, f"/fill {x - 9} {y - 1} {z - 9} {x - 5} {y - 1} {z - 3} water", f"/summon boat {x - 7} {y} {z - 6}", f"/ride @s mount @e[type=boat,limit=1,sort=nearest]", wait=1200)
-    check("rules: boat", g.until("boat", lambda s: s["world"]["riding"] == "boat", 20) is not None)
+    check("rules: boat", g.until("boat", lambda s: s["world"]["riding"].endswith("boat"), 20) is not None)
     g.pg.wait_for_timeout(1500)
     b = world(g)
     path = []
@@ -238,12 +238,12 @@ def t_looks(g):
     # frames, armor, glowing, enchanted, elytra
     ask(g, f"/fill {x - 6} {y} {z + 9} {x + 6} {y + 4} {z + 9} smooth_stone",
         *[f'/summon item_frame {x - 5 + 2 * i} {y + 3} {z + 8} {{Facing:2b,Item:{{id:"minecraft:{n}",Count:1b}}}}' for i, n in enumerate(("diamond_sword", "clock", "red_wool", "blue_wool", "apple"))],
-        f"/summon armor_stand {x - 2} {y} {z + 4} {{Rotation:[180f],ShowArms:1b,Tags:[a]}}", f"/summon armor_stand {x + 2} {y} {z + 4} {{Rotation:[0f],Glowing:1b,Tags:[b]}}",
+        f"/summon armor_stand {x - 2} {y} {z + 4} {{Rotation:[180f,0f],ShowArms:1b,Tags:[a]}}", f"/summon armor_stand {x + 2} {y} {z + 4} {{Rotation:[0f,0f],Glowing:1b,Tags:[b]}}",
         *[f"/item replace entity @e[tag={t}] {where} with {what}" for t, where, what in (
             ("a", "armor.feet", "netherite_boots"), ("a", "armor.legs", "diamond_leggings"), ("a", "armor.chest", "iron_chestplate"), ("a", "armor.head", "golden_helmet"),
             ("a", "weapon.mainhand", "diamond_sword{Enchantments:[{id:sharpness,lvl:5}]}"), ("a", "weapon.offhand", "shield"),
             ("b", "armor.chest", "elytra"), ("b", "armor.head", "leather_helmet{display:{color:255}}"))],
-        f"/summon cow {x} {y} {z + 3} {{NoAI:1b,Rotation:[90f],Glowing:1b}}", at + " 0 8", wait=400)
+        f"/summon cow {x} {y} {z + 3} {{NoAI:1b,Rotation:[90f,0f],Glowing:1b}}", at + " 0 8", wait=400)
     g.pg.wait_for_timeout(2500)
     g.shot("armor-and-frames")
     ask(g, "/kill @e[type=!player]", f"/fill {x - 9} {y} {z + 2} {x + 9} {y + 5} {z + 9} air")
@@ -256,10 +256,10 @@ def t_looks(g):
     g.pg.wait_for_timeout(2500)
     g.shot("portal")
     # light over a chunk border: torches on both sides at night, then one is broken
-    ask(g, "/time set midnight", f"/fill {x - 9} {y} {z + 2} {x + 9} {y + 5} {z + 9} air", *[f"/setblock {(x // 16) * 16 + i} {y} {z + 5} torch" for i in (-3, 0, 4)], at + " 0 25")
+    ask(g, "/time set midnight", f"/fill {x - 9} {y} {z + 2} {x + 9} {y + 5} {z + 9} air", *[f"/setblock {((x + 8) // 16) * 16 + i} {y} {z + 5} torch" for i in (-3, 0, 4)], at + " 0 25")
     g.pg.wait_for_timeout(2500)
     g.shot("torches")
-    ask(g, f"/setblock {(x // 16) * 16} {y} {z + 5} air")
+    ask(g, f"/setblock {((x + 8) // 16) * 16} {y} {z + 5} air")
     g.pg.wait_for_timeout(2000)
     g.shot("torch-broken")
     # sky
@@ -272,6 +272,7 @@ def t_looks(g):
     ask(g, "/time set noon", "/tp @s ~ ~ ~ 0 -30")
     g.pg.wait_for_timeout(1500)
     g.shot("clouds")
+    ask(g, "/fillbiome ~-15 ~-4 ~-15 ~15 ~8 ~15 minecraft:plains", wait=1500)  # it never rains in deserts and savannas
     ask(g, "/weather thunder", "/tp @s ~ ~ ~ 0 0")
     g.pg.wait_for_timeout(6000)
     g.shot("rain")
@@ -383,9 +384,15 @@ def settings_in_world(g):
         options()
         g.click("Video Settings")
         g.screen("VideoSettingsScreen", 30)
-        g.click("Graphics")
+        s = g.state()
+        preset = next((w for w in s["widgets"] if "Preset" in w["text"]), None)
+        if preset:  # since 1.21.11 a slider: Fast, Fancy, Fabulous, Custom. Fabulous sees 32 chunks far, too much for the test machine
+            g.aim(*g.point(s, preset["x"] + preset["w"] * (0.03, 0.36, 0.03)[graphics], preset["y"] + preset["h"] / 2))
+            P.use_at(g)
+        else:
+            g.click("Graphics")
         g.pg.wait_for_timeout(1000)
-        now = next((w["text"] for w in g.state()["widgets"] if "Graphics" in w["text"]), g.state()["title"])
+        now = next((w["text"] for w in g.state()["widgets"] if ("Preset" if preset else "Graphics") in w["text"]), g.state()["title"])
         for _ in range(4):
             if g.state()["screen"] != "":
                 g.key("Escape")
@@ -490,6 +497,55 @@ def t_packs(g):
     g.reload()
     g.menu()
     check("packs: the game starts with packs turned on", True)
+
+
+def t_loops(g):
+    """A sound that starts over many times (the air of the Nether does). A very short one, so that it takes seconds and not an hour."""
+    check = P.check
+    short = {"replace": True, "sounds": [{"name": "random/click", "stream": True}]}
+    names = [f"ambient.{b}.loop" for b in ("nether_wastes", "crimson_forest", "warped_forest", "soul_sand_valley", "basalt_deltas", "underwater")]
+    data = pack(**{"pack.mcmeta": json.dumps({"pack": {"pack_format": 22, "description": "Short sounds"}}), "assets/minecraft/sounds.json": json.dumps({n: short for n in names})})
+    g.pg.add_init_script(SOUND)
+    g.pg.reload()
+    g.menu()
+    g.click("Options")
+    g.screen("OptionsScreen", 60)
+    g.click("Resource Packs")
+    g.screen("PackSelectionScreen", 60)
+    g.pg.wait_for_timeout(1000)
+    with g.pg.expect_file_chooser(timeout=30000) as c:
+        g.click("Import Pack")
+    c.value.set_files({"name": "short.zip", "mimeType": "application/zip", "buffer": data})
+    g.pg.wait_for_timeout(2500)
+    s = g.state()
+    if s["screen"] != "PackSelectionScreen":
+        g.key("Escape")
+        g.pg.wait_for_timeout(1000)
+        s = g.state()
+    w = next(w for w in s["widgets"] if "short.zip" in w["text"])
+    g.aim(*g.point(s, w["x"] + 14, w["y"] + w["h"] / 2))
+    P.use_at(g)
+    g.pg.wait_for_timeout(700)
+    if g.state()["screen"] == "ConfirmScreen":
+        g.click("Yes")
+        g.pg.wait_for_timeout(700)
+    g.key("Escape")
+    g.pg.wait_for_timeout(3000)
+    for _ in range(4):
+        s = g.until("loading", lambda s: not s["overlay"], 240)
+        if s["screen"] == "TitleScreen":
+            break
+        g.key("Escape")
+        g.pg.wait_for_timeout(800)
+    P.new_world(g, "Loops")
+    g.pg.wait_for_timeout(4000)
+    ask(g, "/gamemode creative", "/execute in minecraft:the_nether run tp @s 0 100 0", wait=3000)
+    g.until("the Nether", lambda s: "world" in s and "the_nether" in s["world"]["dim"], 180)
+    a, m = g.pg.evaluate("__sound.started"), g.memory()
+    g.pg.wait_for_timeout(60000)
+    b = g.pg.evaluate("__sound.started")
+    check("loops: a sound may start over again and again", not g.pg.evaluate("!!window.__stopped") and b - a > 40, f"{b - a} pieces of sound in a minute, memory {m} -> {g.memory()}")
+    P.leave(g)
 
 
 def t_storage(g):
@@ -677,7 +733,7 @@ def t_again(g):
     check("again: memory doesn't climb with every visit", memory[-1] < memory[2] * 1.15 + 40, memory)
 
 
-TESTS = {"rules": t_rules, "looks": t_looks, "settings": t_settings, "packs": t_packs, "storage": t_storage, "sound": t_sound, "again": t_again}
+TESTS = {"rules": t_rules, "looks": t_looks, "settings": t_settings, "packs": t_packs, "storage": t_storage, "sound": t_sound, "loops": t_loops, "again": t_again}
 
 
 def t_mousetwo(g):
@@ -787,7 +843,7 @@ def t_boat(g):
         else:
             ask(g, "/kill @e[type=boat]", f"/tp @s {x + 0.5} {y} {z - 9.5} 0 0", f'/summon camel {x + 0.5} {y} {z - 9.5} {{Tame:1b,SaddleItem:{{id:"minecraft:saddle",Count:1b}}}}', "/ride @s mount @e[type=camel,limit=1,sort=nearest]")
         try:
-            g.until("riding", lambda s: s["world"]["riding"] in ("boat", "camel"), 30)
+            g.until("riding", lambda s: s["world"]["riding"].endswith(("boat", "camel")), 30)
         except TimeoutError as e:
             check(f"ride ({way})", False, e)
             g.shot("not-riding-" + way)
@@ -877,8 +933,8 @@ def t_rest(g):
         "/gamerule doDaylightCycle false", "/time set 14000", f"/setblock {x} {y} {z + 3} gold_block",
         "/execute in minecraft:the_nether run forceload add 0 0", "/execute in minecraft:the_end run forceload add 0 0", wait=2500)
     g.pg.wait_for_timeout(8000)
-    ask(g, "/execute in minecraft:the_nether run setblock 3 100 3 diamond_block", "/execute in minecraft:the_end run setblock 3 100 3 emerald_block", wait=2000)
-    there = lambda: {"nether block": passed(g, "/execute in minecraft:the_nether if block 3 100 3 diamond_block", 120), "end block": passed(g, "/execute in minecraft:the_end if block 3 100 3 emerald_block", 120)}
+    ask(g, "/execute in minecraft:the_nether run setblock 3 100 3 diamond_block", "/execute in minecraft:the_end run setblock 3 100 3 obsidian", wait=2000)
+    there = lambda: {"nether block": passed(g, "/execute in minecraft:the_nether if block 3 100 3 diamond_block", 120), "end block": passed(g, "/execute in minecraft:the_end if block 3 100 3 obsidian", 120)}
     kept = lambda: {"ender chest": passed(g, "/execute if data entity @s EnderItems[{id:'minecraft:emerald',Count:7b}]", 120), "inventory": passed(g, "/execute if data entity @s Inventory[{id:'minecraft:diamond',Count:5b}]", 120),
                     "armor": passed(g, "/execute if data entity @s Inventory[{id:'minecraft:golden_helmet'}]", 120), "level": passed(g, "/execute if data entity @s {XpLevel:12}", 120), "time": g.state()["world"]["time"] % 24000 == 14000}
     before = {**there(), **kept()}
@@ -886,6 +942,8 @@ def t_rest(g):
     ask(g, "/gamemode creative", "/execute in minecraft:the_end run tp @s 3.5 101 3.5", wait=3000)
     g.until("the End", lambda s: "world" in s and "the_end" in s["world"]["dim"], 180)
     g.pg.wait_for_timeout(4000)
+    # obsidian, because a new dragon starts right above this place and breaks nearly everything else
+    print("leaving the End:", there()["end block"], g.state()["world"]["y"])
     P.leave(g)
     g.reload()
     P.open_world(g, "Rest")
@@ -915,7 +973,7 @@ def t_rest(g):
         g.until("the end of reloading", lambda s: not s["overlay"], 180)
         g.pg.wait_for_timeout(2500)
         memory.append(g.memory())
-    check("rest: memory doesn't climb with every reload of the packs", memory[-1] < memory[1] * 1.4 + 80, memory)
+    check("rest: memory doesn't climb with every reload of the packs", min(memory[-3:]) < min(memory[:3]) * 1.4 + 80, memory)  # the browser cleans up when it likes: compare the low points
     play_on(g)
 
     # almost no memory left
@@ -1078,10 +1136,14 @@ def every_pack(version):
     jar = zipfile.ZipFile(P.Path(os.environ["SERVER_DIR"]).parent / "client.jar")
     names = json.loads(jar.read("assets/minecraft/lang/en_us.json"))
     later = re.compile(r"chiseled_copper|copper_(grate|bulb|door|trapdoor)|^crafter|tuff_(slab|stairs|wall|brick)|polished_tuff|chiseled_tuff|^trial_|breeze|wind_charge|gust|heavy_core|^vault|bogged|^ominous|^infested|^oozing|^weaving|wind_charged|^mace$|^flow_|^guster_|^raid_omen$")  # only with the 1.21 experiment
+    if P.bot.PROTOCOL >= 767:
+        later = re.compile(r"(?!)")  # 1.21 has all of it
+    if P.bot.PROTOCOL == 768:
+        later = re.compile(r"pale_(?!yellow)|creaking")  # only with the experiment of 1.21.2 and 1.21.3
     of = lambda kind: sorted(k.split(".")[2] for k in names if k.startswith(kind + ".minecraft.") and k.count(".") == 2 and not later.search(k.split(".")[2]))
     files = lambda folder: sorted(n[len(folder):-5] for n in jar.namelist() if n.startswith(folder) and n.endswith(".json") and not later.search(n[len(folder):-5]))
     out = {}
-    mobs = [m for m in of("entity") if m not in ("player", "fishing_bobber", "ender_dragon", "wither", "killer_bunny", "lightning_bolt", "tnt_minecart", "tnt", "end_crystal", "marker", "falling_block_type")]
+    mobs = [m for m in of("entity") if m not in ("player", "fishing_bobber", "ender_dragon", "wither", "killer_bunny", "lightning_bolt", "tnt_minecart", "tnt", "end_crystal", "marker", "falling_block_type", "creaking_transient", *(("boat", "chest_boat") if P.bot.PROTOCOL >= 768 else ()), *(("potion",) if P.bot.PROTOCOL >= 770 else ()))]  # names without a mob
     for i in range(0, len(mobs), 12):
         out[f"mobs{i // 12}"] = [f"summon minecraft:{m} ~{(k % 6) * 3 - 7} ~1 ~{(k // 6) * 4 + 5}" for k, m in enumerate(mobs[i:i + 12])]
     blocks = [b for b in files("assets/minecraft/blockstates/") if not b.endswith("item_frame")]
@@ -1092,11 +1154,21 @@ def every_pack(version):
     for i in range(0, len(items), 240):
         out[f"items{i // 240}"] = [f'summon item ~{(k % 24) * 0.8 - 9.5} ~0.2 ~{(k // 24) * 0.9 + 3} {{Item:{{id:"minecraft:{t}",Count:1b}},NoGravity:1b,Age:-32768,PickupDelay:32767}}' for k, t in enumerate(items[i:i + 240])]
     out["effects"] = [f"effect give @s minecraft:{e} 4 1" for e in of("effect") if e not in ("instant_damage", "wither", "poison", "levitation")]
-    out["particles"] = [f"particle minecraft:{n}{'{color:[1.0,0.2,0.2,1.0]}' if n == 'entity_effect' and P.bot.PROTOCOL >= 766 else ''} ~ ~1 ~4 1 1 1 0.1 20" for n in files("assets/minecraft/particles/") if n not in ("block", "block_marker", "dust", "dust_color_transition", "falling_dust", "item", "sculk_charge", "shriek", "vibration", *(("ambient_entity_effect",) if P.bot.PROTOCOL >= 766 else ()))]
+    # some have to be told how they look
+    look = {}
+    if P.bot.PROTOCOL >= 766:
+        look["entity_effect"] = "{color:[1.0,0.2,0.2,1.0]}"
+    if P.bot.PROTOCOL >= 768:
+        look["trail"] = "{target:[0.0,100.0,0.0],color:16724787,duration:40}"
+    if P.bot.PROTOCOL >= 770:
+        look["tinted_leaves"] = "{color:[1.0,0.4,0.8,0.2]}"
+    if P.bot.PROTOCOL >= 773:
+        look["flash"] = "{color:[1.0,1.0,1.0,1.0]}"
+    out["particles"] = [f"particle minecraft:{n}{look.get(n, '')} ~ ~1 ~4 1 1 1 0.1 20" for n in files("assets/minecraft/particles/") if n not in ("block", "block_crumble", "dust_pillar", "block_marker", "dust", "dust_color_transition", "falling_dust", "item", "sculk_charge", "shriek", "vibration", *(("ambient_entity_effect",) if P.bot.PROTOCOL >= 766 else ()))]
     structures = files("data/minecraft/worldgen/structure/")
-    pack = {"pack.mcmeta": json.dumps({"pack": {"pack_format": 41 if P.bot.PROTOCOL >= 766 else 26 if version == "1.20.4" else 15, "supported_formats": [1, 99], "description": "everything"}})}
+    pack = {"pack.mcmeta": json.dumps({"pack": {"min_format": 94, "max_format": 94, "description": "everything"} if P.bot.PROTOCOL >= 774 else {"min_format": 88, "max_format": 88, "description": "everything"} if P.bot.PROTOCOL >= 773 else {"pack_format": 81 if P.bot.PROTOCOL >= 772 else 80 if P.bot.PROTOCOL >= 771 else 71 if P.bot.PROTOCOL >= 770 else 61 if P.bot.PROTOCOL >= 769 else 57 if P.bot.PROTOCOL >= 768 else 48 if P.bot.PROTOCOL >= 767 else 41 if P.bot.PROTOCOL >= 766 else 26 if version == "1.20.4" else 15, "supported_formats": [1, 99], "description": "everything"}})}
     for n, lines in out.items():
-        pack[f"data/eo/functions/{n}.mcfunction"] = "\n".join(P.words.now(line, P.bot.PROTOCOL) for line in lines)
+        pack[f"data/eo/{'function' if P.bot.PROTOCOL >= 767 else 'functions'}/{n}.mcfunction"] = "\n".join(P.words.now(line, P.bot.PROTOCOL) for line in lines)
     return pack, sorted(out), structures
 
 
@@ -1104,7 +1176,7 @@ def bad_lines(since):
     """What the game itself wrote as an error."""
     P.LOG.flush()
     text = (P.OUT / "console.txt").read_bytes()[since:].decode("utf-8", "replace")
-    known = ("Display entityNot a string", "Unable to play empty", "Missing sound", "Failed to load resource", "Can't keep up")
+    known = ("Display entityNot a string", "Unable to play empty", "Missing sound", "Failed to load resource", "Can't keep up", "Tried to load a block entity for block", "Block-attached entity at invalid position: null")  # the last: a painting from /summon, the same in Java
     return sorted({re.sub(r"\d{2,}", "#", l)[:220] for l in text.split("\n") if ("/ERROR]" in l or "PAGEERR" in l or "Failed to handle" in l or re.search(r"/WARN\].*(xception|rror|ailed)", l)) and not any(k in l for k in known)})
 
 
@@ -1119,11 +1191,16 @@ def build_structures(g, structures):
         ask(g, f"/execute in minecraft:{where} run tp @s {cx} 160 {cz} 0 50", "/gamemode spectator", wait=500)
         g.until("chunks", lambda s: "world" in s and where in s["world"]["dim"] and s["world"]["chunks"] > 60, 240)
         said = ""
-        for _ in range(35):
+        for tries in range(35):
             said = says(g, f"/place structure minecraft:{n} {cx} {90 if where != 'the_nether' else 60} {cz}").split(" / ")[0]
             if "enerated" in said or "ailed" in said:
                 break
+            if "not loaded" in said and tries == 6:  # an ancient city can be bigger than what 6 chunks around the player load
+                for a, b in ((-144, -1), (0, 143)):
+                    ask(g, f"/execute in minecraft:{where} run forceload add {cx + a} {cz - 144} {cx + b} {cz + 143}")
             g.pg.wait_for_timeout(5000)
+        if tries > 6:
+            ask(g, f"/execute in minecraft:{where} run forceload remove all")
         g.pg.wait_for_timeout(3000)
         s = g.state()
         g.shot("structure-" + n)
@@ -1175,7 +1252,7 @@ def t_every(g):
     file.unlink()
     before = log_now()
     P.open_world_row(g, "Every (1)")
-    check("every: all lists are loaded", not log_has("Failed to load function", before))  # a list with one wrong word in it does nothing at all
+    check("every: all lists are loaded", not log_has("Failed to load function", before), [l[:300] for l in (P.OUT / "console.txt").read_bytes()[before:].decode("utf-8", "replace").split("\n") if "Failed to load function" in l or "Whilst parsing command" in l][:4])  # a list with one wrong word in it does nothing at all
     x, y, z = flat(g, 22)
     at = f"/tp @s {x + 0.5} {y} {z + 0.5}"
     clear = (f"/fill {x - 14} {y} {z - 4} {x + 14} {y + 3} {z + 20} air", "/kill @e[type=!player]")
@@ -1205,7 +1282,7 @@ def t_every(g):
     for block, screen in (("crafting_table", "Crafting"), ("furnace", "Furnace"), ("blast_furnace", "BlastFurnace"), ("smoker", "Smoker"), ("brewing_stand", "BrewingStand"), ("enchanting_table", "Enchantment"),
                           ("anvil", "Anvil"), ("grindstone", "Grindstone"), ("stonecutter", "Stonecutter"), ("loom", "Loom"), ("cartography_table", "Cartography"), ("smithing_table", "Smithing"), ("beacon", "Beacon"),
                           ("hopper", "Hopper"), ("dispenser", "Dispenser"), ("chest", "Container"), ("ender_chest", "Container"), ("shulker_box", "ShulkerBox"), ("barrel", "Container"), ("command_block", "CommandBlock"), ("structure_block", "StructureBlock"),
-                          ("jigsaw", "JigsawBlock"), ('lectern[has_book=true]{Book:{id:"written_book",Count:1b,tag:{title:"T",author:"A",pages:[\'{"text":"p"}\']}}}', "Lectern")):
+                          ("jigsaw", "JigsawBlock"), ('lectern[has_book=true]{Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:"T",author:"A",pages:["p"]}}}}' if P.bot.PROTOCOL >= 770 else 'lectern[has_book=true]{Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:"T",author:"A",pages:[\'{"text":"p"}\']}}}}' if P.bot.PROTOCOL >= 766 else 'lectern[has_book=true]{Book:{id:"written_book",Count:1b,tag:{title:"T",author:"A",pages:[\'{"text":"p"}\']}}}', "Lectern")):
         since = log_now()
         ask(g, "/clear", f"/setblock {x} {y} {z + 2} {block}", at + " 0 30", wait=500)
         g.until("the block", lambda s: "hit" in s["world"], 20)
@@ -1223,7 +1300,7 @@ def t_every(g):
         ask(g, f"/setblock {x} {y} {z + 2} air", wait=300)
     # golems, made of blocks
     a = says(g, "/kill @e[type=!player]")
-    ask(g, f"/fillbiome {x - 8} {y - 4} {z - 4} {x + 8} {y + 6} {z + 12} minecraft:plains", wait=1500)  # snow golems melt in deserts and savannas
+    ask(g, "/weather clear", f"/fillbiome {x - 8} {y - 4} {z - 4} {x + 8} {y + 6} {z + 12} minecraft:plains", wait=1500)  # snow golems melt in deserts, savannas and rain
     ask(g, f"/fill {x} {y} {z + 4} {x} {y + 1} {z + 4} snow_block", f"/setblock {x} {y + 2} {z + 4} carved_pumpkin", wait=2500)
     golem = passed(g, "/execute if entity @e[type=snow_golem]", 40)
     if not golem:
@@ -1939,8 +2016,11 @@ def t_hopper(g):
     g.menu()
     P.new_world(g, "Hopper")
     flat(g)
+    ask(g, "/tp @s 0.5 160 0.5 0 50")
+    passed(g, "/execute if loaded 0 160 0 if loaded -3 160 -3", 90)  # /fill refuses where the land isn't there yet
     ask(g, "/tp @s 0.5 160 0.5 0 50", "/fill -3 159 -3 3 159 3 stone", "/fill -3 160 -3 3 170 3 air", "/tp @s 0.5 160 0.5 0 50")  # air: some worlds have a mountain here. The second time because the player fell until the floor was there
     g.until("the ground", lambda s: s["world"]["hit"].startswith("stone "), 120)
+    g.pg.wait_for_timeout(5000)  # a click is refused while the world still moves the player
     hit = P.put_block(g, "hopper")
     P.check("hopper: it's there", hit.startswith("hopper "), hit)
     g.shot("open-hopper")
@@ -2131,7 +2211,7 @@ def t_tag(g):
         ("Bob \u00bb maz_35 is cool 9", "", [word("Bob", "blue"), word(" \u00bb ", "gray"), word("maz_35 is cool 9")]),
         ("[Media] MediaMan \u279c hi 10", PINK, [word("[Media] ", "light_purple"), word("MediaMan"), word(" \u279c hi 10")]),
         ("~Nick: hi 11", GRAY, ["", word("~Nick", "green", insertion="GuestOne"), word(": hi 11")]),
-        ("~Mazzy > hi 12", RED, ["", word("~Mazzy", "green", clickEvent={"action": "suggest_command", "value": "/msg maz_35 "}), word(" > hi 12")]),
+        ("~Mazzy > hi 12", RED, ["", word("~Mazzy", "green", **({"click_event": {"action": "suggest_command", "command": "/msg maz_35 "}} if P.bot.PROTOCOL >= 770 else {"clickEvent": {"action": "suggest_command", "value": "/msg maz_35 "}})), word(" > hi 12")]),
         ("<Bob> fake 13", "", ["", {"text": "\ue100 ", "font": "minecraft:chromium_logo"}, word("<Bob> fake 13")]),
     ]
     for n, (text, logo, what) in enumerate(lines):

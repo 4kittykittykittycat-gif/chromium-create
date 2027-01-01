@@ -3,6 +3,13 @@
 B-605 (the hint on top of the crash report), B-606 (empty Language screen) and B-608 (worlds from older versions can't be converted) from Chat D are also in 1.20.2 and 1.20.
 Their fixes are taken over here (`git cherry-pick`), they are described on branch `port-1.20.6`. Seen working in 1.20.2: B-605 and B-606 in run 51408852872 (pictures), B-608 together with B-206 in run 51414260858.
 
+## B-1306 | fixed | online | all versions
+What happens: "invalid uri character" when joining; wss:// says that nothing answers though the server is there; "Invalid session" without any help.
+How to make it happen: a space or https:// in the address; wss:// for a server that only has the Java way in; a name that belongs to a Microsoft account on a server that checks such names.
+Found in build: by maz_35, 1.21.1 U4.
+Fix, and commit: WispTcp.address cleans the address; server-net.js takes the Java way when no websocket answers at a wss:// address, and says what to do when the server wants a Microsoft account. The first server in the list may take 6 seconds instead of 2.5 before the others start (B-1302 on slow computers).
+Tested again in build: the page's script against real servers. The builds: see PROGRESS.md.
+
 ## B-1303 | fixed | online | all versions
 What happens: no server answers any more until the page is loaded again.
 How to make it happen: the connection to the Wisp region is lost once (sleep, another Wi-Fi, a long time without use).
@@ -34,6 +41,15 @@ Found in build: by maz_35. Shown in 1.18.2 U1 and 1.14.4 U29 with the test held.
 Real cause: the page forgot its keys when the focus was lost but didn't tell the game when the focus was back within a frame; a full list of key events dropped releases; a release without a key name was dropped; a mouse button let go outside the canvas wasn't seen; a release the browser never sends was never made up for.
 Fix, and commit: PlatformInput and GLFW: "let go of everything" is an event in the same order as the keys, releases are never dropped, a key lets go of what it pressed, and Shift, Ctrl and the buttons are compared with what the browser says in later events. Keys that are really down stay down.
 Tested again in build: test held (tests/game/held.py) in every version.
+
+## B-807 | fixed | crash | all versions, also 1.20 to 1.20.6
+What happens: the game crashes while a sound that starts over and over is played: the air of the Nether and being under water (the only sounds of the game that are streamed and loop). "requested new array is too large", in LoopingAudioStream.
+How to make it happen: stay in one biome of the Nether for 4 to 7 minutes, or under water for 4 to 5 (worked out from the length of the real sounds; in the run about 5 minutes).
+Found in build: run 52065781409 (1.21, aa9a9b4), test uses.
+Real cause: TeaVM's BufferedInputStream doubles its memory at every end of the sound, also when nothing is missing. Shown with the class itself: 100 KB read 14 times, 1 GB of memory, then the crash. Before that it takes more and more memory.
+Fix, and commit: LoopingAudioStream keeps the bytes of the sound once (edits_121.py). For 1.20 to 1.20.6 on branch sound-1.20 (edits_1204.py), b813078.
+Tested again in build:
+- Tested again in the finished builds of all seven 1.20 versions (Dec 27): 1.20 U3, 1.20.1 U5, 1.20.2 U3, 1.20.3 U5, 1.20.4 U5, 1.20.5 U2, 1.20.6 U2.
 
 ## B-075 | open | small | all versions, seen in 1.20.1
 What happens: very rarely the text of a new sign is lost. The player sees it until the world is opened again, but the world has an empty sign: "tried to change non-editable sign".
@@ -834,3 +850,7 @@ Found in build: run 51437545143
 Real cause: since 1.20.5 the world shows a note on the screen when a chunk can't be read or written. Our world runs in a worker without a screen.
 Fix, and commit: the world tells the page, and the page shows the note (edits_1206.py).
 Tested again in build: run 51469925481 (1.20.6 FULL): the storage is full, the world goes on and opens again afterwards. Run 51524902144 (1.20.5 FULL): the same.
+
+## B-1304: 26.3 WASM and Rust 26.3: servers that want a Java account
+- WASM U1: a plain address without a Java account ended in "needs a Java account". U2 (branch wasm-26.3) then joins the server's Eaglercraft entrance, and shows the first reason when there is none. Seen working in the finished file.
+- Rust U4: `wss://` was not an address, and plain addresses had no Eaglercraft login. U5 (branch rust-26.3) adds both. Tested: address unit test and the page's connection script against a real server. Not tested: joining in the whole game, which needs a player's prepared game files.

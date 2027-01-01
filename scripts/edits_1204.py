@@ -176,6 +176,7 @@ for name, kind, way in (("Connection", "Packet", "Inbound"), ("PacketBundlePacke
 
 # --- main menu: Singleplayer, Multiplayer, Realms, then Options and Edit Profile. No Mojang notices, no quit.
 edit("net/minecraft/client/gui/screens/TitleScreen",
+     ("		if (!this.minecraft.is64Bit()) {\n", "		this.addRenderableWidget(new eaglercraftonline.MenuPlayer(this.width / 2 + 124, v3 + 104, this.width));\n		if (!this.minecraft.is64Bit()) {\n"),
      ('Component.translatable("menu.quit"), v0x -> this.minecraft.stop())', 'Component.literal("Edit Profile"), v0x -> eaglercraftonline.Screens.profile(this))'),
      ("		if (this.realmsNotificationsScreen == null) {\n			this.realmsNotificationsScreen = new RealmsNotificationsScreen();\n		}\n\n", ""),
      ('Component.translatable("menu.online"), v0x -> this.realmsButtonClicked())', 'Component.literal("Realms"), v0x -> eaglercraftonline.Screens.realms(this))'),
@@ -358,6 +359,17 @@ edit("net/minecraft/client/gui/components/PlayerTabOverlay",
 edit("net/minecraft/client/renderer/entity/EntityRenderer",
      ("			this.renderNameTag(v0, v0.getDisplayName(), v3, v4, v5);",
       "			Component name = v0.getDisplayName();\n			this.renderNameTag(v0, v0 instanceof net.minecraft.world.entity.player.Player p ? eaglercraftonline.ChromiumTag.name(p.getGameProfile().getName(), name) : name, v3, v4, v5);"))
+# --- voice chat (Room, voice/, chromium-room.js): its keys, the button on the pause screen, the sign on the screen
+edit("net/minecraft/client/Options",
+     ("	public final KeyMapping[] keyMappings = ArrayUtils.addAll(\n", "	public final KeyMapping keyVoice = new KeyMapping(\"Voice Chat\", 86, \"key.categories.misc\");\n	public final KeyMapping keyTalk = new KeyMapping(\"Push to Talk\", 71, \"key.categories.misc\");\n	public final KeyMapping[] keyMappings = ArrayUtils.addAll(\n"),
+     ("			this.keyAdvancements\n", "			this.keyAdvancements,\n			this.keyVoice,\n			this.keyTalk\n"))
+edit("net/minecraft/client/Minecraft",
+     ("		this.keyboardHandler.tick();\n", "		this.keyboardHandler.tick();\n		eaglercraftonline.Room.keys();\n"))
+edit("net/minecraft/client/gui/Gui",
+     ("			this.chat.render(v0, this.tickCount, v28, v29);\n", "			eaglercraftonline.Room.draw(v0);\n			this.chat.render(v0, this.tickCount, v28, v29);\n"))
+edit("net/minecraft/client/gui/screens/PauseScreen",
+     ("		v0.visitWidgets(this::addRenderableWidget);\n",
+      "		v0.visitWidgets(this::addRenderableWidget);\n		this.addRenderableWidget(new eaglercraftonline.voice.VoiceButton(this, this.disconnectButton.getX() + this.disconnectButton.getWidth() + 4, this.disconnectButton.getY() - 24));\n"))
 # the tab list also when the player is alone in a world, their own logo is in it
 edit("net/minecraft/client/gui/Gui",
      ("			if (!this.minecraft.options.keyPlayerList.isDown()\n				|| this.minecraft.isLocalServer() && this.minecraft.player.connection.getListedOnlinePlayers().size() <= 1 && v27 == null) {\n",
@@ -586,6 +598,113 @@ edit("net/minecraft/client/multiplayer/PlayerInfo",
      ("		Minecraft v1 = Minecraft.getInstance();\n		SkinManager v2 = v1.getSkinManager();\n", "		Minecraft v1 = Minecraft.getInstance();\n		SkinManager v2 = v1.getSkinManager();\n		if (" + HOSTED + "EaglerHosted.isActive()) { // signatures can't be checked here, and a skin is only a picture\n			return v2.lookupInsecure(v0);\n		}\n\n"))
 edit("net/minecraft/client/Minecraft",
      ("		return v0.equals(this.getUser().getProfileId());", "		return v0.equals(this.getUser().getProfileId())\n			|| this.getConnection() != null && v0.equals(this.getConnection().getLocalGameProfile().getId()); // servers may give another id"))
+
+# --- what players picked in the launcher's Wardrobe: skin, cape and hat (ChromiumLook, Hats, chromium-look.js)
+edit("net/minecraft/client/multiplayer/PlayerInfo",
+     ("		return this.skinLookup.get();", "		return eaglercraftonline.ChromiumLook.of(this.profile, this.skinLookup.get());"))
+edit("net/minecraft/client/model/geom/ModelPart",
+     ("	public void setPos(float v0, float v1, float v2) {\n", "	public void eoAdd(String v0, ModelPart v1) {\n		this.children.put(v0, v1);\n	}\n\n	public void setPos(float v0, float v1, float v2) {\n"))
+edit("net/minecraft/client/model/PlayerModel",
+     ("	private final boolean slim;\n", "	private final boolean slim;\n	public final eaglercraftonline.Hats.Hat eoHat;\n"),
+     ("		this.slim = v1;\n", "		this.slim = v1;\n		this.eoHat = eaglercraftonline.Hats.on(this.head);\n"))
+edit("net/minecraft/client/renderer/entity/EntityRenderer",  # the name floats over the hat
+     ("v0.getNameTagOffsetY();", "v0.getNameTagOffsetY() + eaglercraftonline.ChromiumLook.lift(v0);"))
+edit("net/minecraft/client/renderer/entity/player/PlayerRenderer",
+     ("	private void setModelProperties(AbstractClientPlayer v0) {\n		PlayerModel<AbstractClientPlayer> v1 = this.getModel();\n", "	private void setModelProperties(AbstractClientPlayer v0) {\n		PlayerModel<AbstractClientPlayer> v1 = this.getModel();\n		eaglercraftonline.Hats.show(v1, this.getTextureLocation(v0), v0);\n"))
+
+# --- chunks are built by a thread of their own, in Rust, and drawn a region at a time (Terrain, TerrainTables, terrain/)
+DISPATCH = "net/minecraft/client/renderer/chunk/SectionRenderDispatcher"
+edit(DISPATCH,
+     ("		private final Map<RenderType, VertexBuffer> buffers = RenderType.chunkBufferLayers()\n", "		/** Its number for the chunk thread, -1: the game builds chunks itself. */\n		public final int eoSlot = eaglercraftonline.Terrain.slot(this);\n		private final Map<RenderType, VertexBuffer> buffers = eaglercraftonline.Terrain.active() ? Map.of() : RenderType.chunkBufferLayers()\n"),
+     ("			this.origin.set(vw0, vw1, vw2);\n", "			this.origin.set(vw0, vw1, vw2);\n			eaglercraftonline.Terrain.moved(this.eoSlot, vw0, vw1, vw2);\n"),
+     ("			this.buffers.values().forEach(VertexBuffer::close);\n", "			this.buffers.values().forEach(VertexBuffer::close);\n			eaglercraftonline.Terrain.release(this);\n"),
+     ("		public boolean resortTransparency(RenderType vw0, SectionRenderDispatcher vw1) {\n", """		/** The thread has built this section: what can be seen through it, and which layers have something in them. */
+		public void eoDone(long sides, int layers, List<BlockEntity> all, List<BlockEntity> far) {
+			SectionRenderDispatcher.CompiledSection c = new SectionRenderDispatcher.CompiledSection();
+			if (sides == (1L << 36) - 1) {
+				c.visibilitySet.setAll(true);
+			} else {
+				for (int i = 0; i < 36; i++) {
+					if ((sides >> i & 1L) != 0L) {
+						c.visibilitySet.set(Direction.from3DDataValue(i / 6), Direction.from3DDataValue(i % 6), true);
+					}
+				}
+			}
+
+			for (int i = 0; i < 5; i++) {
+				if ((layers >> i & 1) != 0) {
+					c.hasBlocks.add(eaglercraftonline.Terrain.layer(i));
+				}
+			}
+
+			this.eoDone(c, all, far);
+		}
+
+		private void eoDone(SectionRenderDispatcher.CompiledSection c, List<BlockEntity> all, List<BlockEntity> far) {
+			c.renderableBlockEntities.addAll(all);
+			if (!far.isEmpty() || !this.globalBlockEntities.isEmpty()) {
+				this.updateGlobalBlockEntities(far);
+			}
+
+			this.compiled.set(c);
+			this.initialCompilationCancelCount.set(0);
+			SectionRenderDispatcher.this.renderer.addRecentlyCompiledSection(this);
+		}
+
+		/** A section with models that only the game can build (from mods). */
+		public void eoBuildHere() {
+			SectionRenderDispatcher.RenderSection.RebuildTask task = (SectionRenderDispatcher.RenderSection.RebuildTask)this.createCompileTask(new RenderRegionCache());
+			Vec3 from = SectionRenderDispatcher.this.getCameraPosition();
+			SectionBufferBuilderPack pack = SectionRenderDispatcher.this.fixedBuffers;
+			SectionRenderDispatcher.RenderSection.RebuildTask.CompileResults r = task.compile((float)from.x, (float)from.y, (float)from.z, pack);
+			SectionRenderDispatcher.CompiledSection c = new SectionRenderDispatcher.CompiledSection();
+			c.visibilitySet = r.visibilitySet;
+			int[] size = new int[6];
+			byte[] data = new byte[0];
+			for (int i = 0; i < 5; i++) {
+				BufferBuilder.RenderedBuffer b = r.renderedLayers.get(eaglercraftonline.Terrain.layer(i));
+				if (b != null) {
+					java.nio.ByteBuffer v = b.vertexBuffer();
+					size[i] = v.remaining();
+					int at = data.length;
+					data = java.util.Arrays.copyOf(data, at + size[i]);
+					v.get(data, at, size[i]);
+					c.hasBlocks.add(eaglercraftonline.Terrain.layer(i));
+					b.release();
+				}
+			}
+
+			eaglercraftonline.Terrain.own(this.eoSlot, size, data);
+			this.eoDone(c, r.blockEntities, r.globalBlockEntities);
+		}
+
+		public boolean resortTransparency(RenderType vw0, SectionRenderDispatcher vw1) {
+			if (this.eoSlot >= 0) {
+				return eaglercraftonline.Terrain.resort(this.eoSlot);
+			}
+
+"""),
+     ("		return this.toBatchCount == 0 && this.toUpload.isEmpty();\n", "		return this.toBatchCount == 0 && this.toUpload.isEmpty() && eaglercraftonline.Terrain.idle();\n"),
+     ("		return String.format(Locale.ROOT, \"pC: %03d, pU: %02d, aB: %02d\",", "		return eaglercraftonline.Terrain.active() ? eaglercraftonline.Terrain.stats() : String.format(Locale.ROOT, \"pC: %03d, pU: %02d, aB: %02d\","))
+edit("net/minecraft/client/renderer/LevelRenderer",
+     ("		this.level = v0;\n		if (v0 != null) {\n			this.allChanged();\n", "		this.level = v0;\n		eaglercraftonline.Terrain.world(v0);\n		if (v0 != null) {\n			this.allChanged();\n"),
+     ("			this.graphicsChanged();\n			this.level.clearTintCaches();\n", "			this.graphicsChanged();\n			this.level.clearTintCaches();\n			eaglercraftonline.Terrain.everything();\n"),
+     ("		this.minecraft.getProfiler().push(\"populate_sections_to_compile\");\n", "		if (eaglercraftonline.Terrain.frame(this.visibleSections, v0.getPosition())) {\n			return;\n		}\n\n		this.minecraft.getProfiler().push(\"populate_sections_to_compile\");\n"),
+     ("		while (v15 ? v16.hasNext() : v16.hasPrevious()) {\n", "		boolean eoDrawn = eaglercraftonline.Terrain.draw(v0, v2, v3, v4);\n		while (!eoDrawn && (v15 ? v16.hasNext() : v16.hasPrevious())) {\n"))
+edit("net/minecraft/world/level/lighting/LightEngine",
+     ("		return this.storage.getDataLayerData(v0.asLong());\n	}\n", "		return this.storage.getDataLayerData(v0.asLong());\n	}\n\n	/** What the game shows now, not what waits to be worked in. */\n	public DataLayer eoShown(long v0) {\n		return this.storage.getDataLayer(v0, false);\n	}\n"))
+edit("net/minecraft/client/multiplayer/ClientLevel",
+     ("	public void unload(LevelChunk v0) {\n", "	public void unload(LevelChunk v0) {\n		eaglercraftonline.Terrain.unload(v0.getPos().x, v0.getPos().z);\n"))
+edit("net/minecraft/world/level/chunk/LevelChunkSection",
+     ("	public BlockState setBlockState(int v0, int v1, int v2, BlockState v3, boolean v4) {\n", "	/** Goes up when a block changes, so the chunk thread gets the new ones. */\n	public int eoVersion;\n\n	public BlockState setBlockState(int v0, int v1, int v2, BlockState v3, boolean v4) {\n		this.eoVersion++;\n"),
+     ("	public void read(FriendlyByteBuf v0) {\n", "	public void read(FriendlyByteBuf v0) {\n		this.eoVersion++;\n"))
+edit("net/minecraft/world/level/chunk/PalettedContainer",
+     ("v2x -> v2x.pack(v0, v2));", "v2x -> ((PalettedContainerRO<T>)v2x).pack(v0, v2));"),
+     ("	private volatile PalettedContainer.Data<T> data;\n", "	private volatile PalettedContainer.Data<T> data;\n\n	public BitStorage eoStorage() {\n		return this.data.storage();\n	}\n\n	public Palette<T> eoPalette() {\n		return this.data.palette();\n	}\n\n"))
+edit("net/minecraft/client/resources/model/WeightedBakedModel",
+     ("	private final List<WeightedEntry.Wrapper<BakedModel>> list;\n", "	private final List<WeightedEntry.Wrapper<BakedModel>> list;\n\n	public List<WeightedEntry.Wrapper<BakedModel>> eoVariants() {\n		return this.list;\n	}\n\n"))
+edit("net/minecraft/client/resources/model/MultiPartBakedModel",
+     ("	private final List<Pair<Predicate<BlockState>, BakedModel>> selectors;\n", "	private final List<Pair<Predicate<BlockState>, BakedModel>> selectors;\n\n	public List<Pair<Predicate<BlockState>, BakedModel>> eoSelectors() {\n		return this.selectors;\n	}\n\n"))
 
 # --- a browser can't look for worlds on the local network
 edit("net/minecraft/client/gui/screens/multiplayer/ServerSelectionList",
@@ -917,3 +1036,258 @@ edit("net/minecraft/server/level/ChunkMap",
 # --- a tab in the background: the world stands still, so the page has to as well, or the player walks and falls on without it
 edit("net/minecraft/client/Minecraft",
      ("this.overlay != null && this.overlay.isPauseScreen())\n", "this.overlay != null && this.overlay.isPauseScreen()\n				|| eaglercraftonline.EaglercraftOnline.away())\n"))
+
+# the browser's BufferedInputStream doubles its memory every time a looping sound starts over; after 13 rounds the game crashed (B-807)
+edit("net/minecraft/client/sounds/LoopingAudioStream",
+     ("import java.io.BufferedInputStream;\n", "import java.io.ByteArrayInputStream;\n"),
+     ("	private final BufferedInputStream bufferedInputStream;\n", "	private final ByteArrayInputStream bufferedInputStream;\n"),
+     ("		this.bufferedInputStream = new BufferedInputStream(v1);\n		this.bufferedInputStream.mark(Integer.MAX_VALUE);\n",
+      "		this.bufferedInputStream = new ByteArrayInputStream(v1.readAllBytes());\n		v1.close();\n"))
+
+# --- client mods (eaglercraftonline/mods): the menu, and what stands on the screen
+MODS = "eaglercraftonline.mods.Mods."
+edit("net/minecraft/client/Options",  # all keys of ours are in Minecraft's own Controls
+     ("	public final KeyMapping[] keyMappings = ArrayUtils.addAll(\n", "	public final KeyMapping keyMods = new KeyMapping(\"Client Mods\", 344, \"key.categories.misc\");\n	public final KeyMapping[] keyMappings = ArrayUtils.addAll(\n"),
+     ("			this.keyTalk\n		}),", "			this.keyTalk,\n			this.keyMods\n		}),"))
+edit("net/minecraft/client/gui/Gui",
+     ("					v0.blitSprite(CROSSHAIR_SPRITE, (this.screenWidth - 15) / 2, (this.screenHeight - 15) / 2, 15, 15);\n",
+      f"""					v0.pose().pushPose();
+					v0.pose().translate({MODS}CENTERED.x(), {MODS}CENTERED.y(), 0.0);
+					if ({MODS}CROSSHAIR.now()) {{
+						{MODS}CROSSHAIR.draw(v0, (this.screenWidth - 15) / 2 + 7, (this.screenHeight - 15) / 2 + 7);
+						RenderSystem.enableBlend();
+						RenderSystem.blendFuncSeparate(
+							GlStateManager.SourceFactor.ONE_MINUS_DST_COLOR,
+							GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR,
+							GlStateManager.SourceFactor.ONE,
+							GlStateManager.DestFactor.ZERO
+						);
+					}} else {{
+						v0.blitSprite(CROSSHAIR_SPRITE, (this.screenWidth - 15) / 2, (this.screenHeight - 15) / 2, 15, 15);
+					}}
+
+					v0.pose().popPose();
+"""),
+     ("			this.renderHearts(v0, v1, v8, v10, v14, v18, v11, v2, v5, v12, v3);\n", f"			this.renderHearts(v0, v1, v8, v10, v14, v18, v11, v2, v5, v12, v3);\n			if ({MODS}APPLE_SKIN.isOn()) {{\n				{MODS}APPLE_SKIN.health(v0, v1, v8, v10, v14);\n			}}\n\n"),
+     ("				v16 -= 10;\n", f"				if ({MODS}APPLE_SKIN.isOn()) {{\n					{MODS}APPLE_SKIN.food(v0, v1, v9, v10);\n					RenderSystem.enableBlend();\n				}}\n\n				v16 -= 10;\n"),
+     ("		if (!v1.isEmpty() && !(this.minecraft.screen instanceof EffectRenderingInventoryScreen", f"		if (!{MODS}EFFECTS.isOn() && !v1.isEmpty() && !(this.minecraft.screen instanceof EffectRenderingInventoryScreen"),
+     ("		this.renderEffects(v0);\n", f"		this.renderEffects(v0);\n		{MODS}draw(v0, this.screenWidth, this.screenHeight);\n"))
+edit("net/minecraft/client/gui/screens/Screen",
+     ("		return v1.getTooltipLines(v0.player, v0.options.advancedItemTooltips ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL);\n",
+      f"		return {MODS}tooltip(v1, v1.getTooltipLines(v0.player, v0.options.advancedItemTooltips ? TooltipFlag.Default.ADVANCED : TooltipFlag.Default.NORMAL));\n"))
+edit("net/minecraft/client/MouseHandler", ("				this.activeButton = v5;\n", f"				{MODS}click(v5);\n				this.activeButton = v5;\n"))
+edit("net/minecraft/client/multiplayer/MultiPlayerGameMode", ("		this.ensureHasSentCarriedItem();\n		this.connection.send(ServerboundInteractPacket.createAttackPacket(", f"		this.ensureHasSentCarriedItem();\n		{MODS}REACH.hit(v1);\n		this.connection.send(ServerboundInteractPacket.createAttackPacket("))
+edit("net/minecraft/client/multiplayer/ClientPacketListener", ("			switch (v0.getEventId()) {\n				case 21:\n", f"			if (v0.getEventId() == 30) {{\n				{MODS}SHIELD.broke(v1);\n			}}\n\n			switch (v0.getEventId()) {{\n				case 21:\n"))
+edit("net/minecraft/client/gui/screens/PauseScreen",
+     ("		Component v2 = this.minecraft.isLocalServer() ? RETURN_TO_MENU", "		v1.addChild(Button.builder(Component.literal(\"Client Mods\"), v0x -> this.minecraft.setScreen(new eaglercraftonline.mods.ModsScreen(this))).width(204).build(), 2);\n		Component v2 = this.minecraft.isLocalServer() ? RETURN_TO_MENU"))
+edit("net/minecraft/client/gui/screens/TitleScreen",
+     ("	@Override\n	public void tick() {\n", """	@Override
+	public boolean keyPressed(int key, int scan, int modifiers) {
+		if (this.minecraft.options.keyMods.matches(key, scan)) {
+			this.minecraft.setScreen(new eaglercraftonline.mods.ModsScreen(this));
+			return true;
+		}
+
+		return super.keyPressed(key, scan, modifiers);
+	}
+
+	@Override
+	public void tick() {
+"""))
+edit("net/minecraft/client/renderer/GameRenderer", ("this.minecraft.getToasts().render(", "if (!(this.minecraft.screen instanceof eaglercraftonline.mods.FlatScreen)) this.minecraft.getToasts().render("))
+
+# --- client mods: what they change in the game itself
+edit("net/minecraft/client/Options",
+     ('	public final KeyMapping keyMods = new KeyMapping("Client Mods", 344, "key.categories.misc");\n',
+      "".join(f'	public final KeyMapping {f} = new KeyMapping("{n}", {k}, "key.categories.misc");\n' for f, n, k in (
+          ("keyMods", "Client Mods", 344), ("keyZoom", "Zoom", 67), ("keyHitboxes", "Hitboxes On/Off", -1), ("keyFullbright", "Fullbright On/Off", -1),
+          ("keySprintMod", "Toggle Sprint On/Off", -1), ("keySneakMod", "Toggle Sneak On/Off", -1), ("keyFreelook", "Freelook", 342)))),
+     ("			this.keyMods\n", "			this.keyMods,\n			this.keyZoom,\n			this.keyHitboxes,\n			this.keyFullbright,\n			this.keySprintMod,\n			this.keySneakMod,\n			this.keyFreelook\n"),
+     # Minecraft's two options and the mods are one switch, and the mods do the work
+     ('		"key.sneak", OptionInstance.noTooltip(), (v0x, v1x) -> v1x ? MOVEMENT_TOGGLE : MOVEMENT_HOLD, OptionInstance.BOOLEAN_VALUES, false, v0x -> {}\n',
+      f'		"key.sneak", OptionInstance.noTooltip(), (v0x, v1x) -> v1x ? MOVEMENT_TOGGLE : MOVEMENT_HOLD, OptionInstance.BOOLEAN_VALUES, false, v0x -> {MODS}option({MODS}SNEAK, v0x)\n'),
+     ('		"key.sprint", OptionInstance.noTooltip(), (v0x, v1x) -> v1x ? MOVEMENT_TOGGLE : MOVEMENT_HOLD, OptionInstance.BOOLEAN_VALUES, false, v0x -> {}\n',
+      f'		"key.sprint", OptionInstance.noTooltip(), (v0x, v1x) -> v1x ? MOVEMENT_TOGGLE : MOVEMENT_HOLD, OptionInstance.BOOLEAN_VALUES, false, v0x -> {MODS}option({MODS}SPRINT, v0x)\n'),
+     ("this.toggleCrouch::get", f"() -> {MODS}SNEAK.toggles()"), ("this.toggleSprint::get", "() -> false"))
+edit("net/minecraft/client/KeyMapping",  # Zoom has the same key as the saved hotbars: both are held then, whoever comes first in the map
+     ("		if (v2 != null) {\n			v2.setDown(v1);\n		}\n",
+      "		if (v2 != null) {\n			v2.setDown(v1);\n		}\n\n		if (v2 != ZOOM && ZOOM != null && ZOOM.key.equals(v0)) {\n			ZOOM.setDown(v1);\n		}\n"),
+     ("	public static void resetMapping() {\n		MAP.clear();\n\n		for (KeyMapping v0 : ALL.values()) {\n			MAP.put(v0.key, v0);\n		}\n",
+      """	private static KeyMapping ZOOM;
+
+	/** One key does one thing: where somebody uses one of our new keys for something else already, his own choice stays. */
+	private static boolean ours(KeyMapping v0) {
+		return v0.name.equals("Zoom") || v0.name.equals("Voice Chat") || v0.name.equals("Push to Talk") || v0.name.equals("Emote Wheel");
+	}
+
+	public static void resetMapping() {
+		MAP.clear();
+
+		for (KeyMapping v0 : ALL.values()) {
+			if (ours(v0)) {
+				MAP.put(v0.key, v0);
+			}
+		}
+
+		for (KeyMapping v0 : ALL.values()) {
+			if (!ours(v0)) {
+				MAP.put(v0.key, v0);
+			}
+		}
+"""),
+     ("		ALL.put(v0, this);\n", "		ALL.put(v0, this);\n		if (v0.equals(\"Zoom\")) {\n			ZOOM = this;\n		}\n\n"))
+edit("net/minecraft/client/player/LocalPlayer", ("v5 && this.minecraft.options.keySprint.isDown()) {", f"v5 && (this.minecraft.options.keySprint.isDown() || {MODS}SPRINT.isOn())) {{"))
+edit("net/minecraft/client/MouseHandler",
+     ("			boolean v3 = this.minecraft.options.discreteMouseScroll().get();\n", f"			if ({MODS}ZOOM.wheel(v2)) {{\n				return;\n			}}\n\n			boolean v3 = this.minecraft.options.discreteMouseScroll().get();\n"),
+     ("				this.minecraft.player.turn(v7, v8 * v13);\n", f"				if ({MODS}FREELOOK.looking()) {{\n					{MODS}FREELOOK.turn(v7, v8 * v13);\n				}} else {{\n					this.minecraft.player.turn(v7, v8 * v13);\n				}}\n"))
+edit("net/minecraft/client/Camera", ("		this.setRotation(v1.getViewYRot(v4), v1.getViewXRot(v4));\n",
+      f"		if (v1 == net.minecraft.client.Minecraft.getInstance().player && {MODS}FREELOOK.looking()) {{\n			this.setRotation({MODS}FREELOOK.yaw(), {MODS}FREELOOK.pitch());\n		}} else {{\n			this.setRotation(v1.getViewYRot(v4), v1.getViewXRot(v4));\n		}}\n\n"))
+edit("net/minecraft/client/Minecraft",
+     ("			while (this.options.keyAttack.consumeClick()) {\n			}\n", f"			while (this.options.keyAttack.consumeClick()) {{\n				{MODS}OLD.punch();\n			}}\n"))
+edit("net/minecraft/client/renderer/GameRenderer",
+     ("0.85714287F);\n			}\n\n			return v3;\n", f"0.85714287F);\n			}}\n\n			return v3 * {MODS}ZOOM.factor();\n"),
+     ("	private void bobHurt(PoseStack v0, float v1) {\n		if (", f"	private void bobHurt(PoseStack v0, float v1) {{\n		if (!{MODS}NO_SHAKE.isOn() && "),
+     ("this.itemActivationTicks--;\n", f"this.itemActivationTicks = Math.max(0, this.itemActivationTicks - {MODS}TOTEM_POP.step());\n"),
+     ("			float v4 = (v3 + v2) / 40.0F;\n", f"			float v4 = Math.min(1.0F, (v3 + v2 * {MODS}TOTEM_POP.step()) / 40.0F);\n"),
+     ("			float v12 = 50.0F + 175.0F * Mth.sin(v8);\n", f"			float v12 = (50.0F + 175.0F * Mth.sin(v8)) * {MODS}TOTEM_POP.size();\n"))
+edit("net/minecraft/client/renderer/ScreenEffectRenderer", ("* 0.24F, -0.3F, 0.0F);", f"* 0.24F, {MODS}LOW_FIRE.isOn() ? -0.55F : -0.3F, 0.0F);"))
+edit("net/minecraft/client/renderer/LightTexture", ("float v29 = this.minecraft", f"float v29 = {MODS}FULLBRIGHT.isOn() ? 15.0F : this.minecraft"))
+edit("net/minecraft/client/multiplayer/ClientPacketListener", ("ParticleTypes.TOTEM_OF_UNDYING, 30);", f"ParticleTypes.TOTEM_OF_UNDYING, {MODS}TOTEM_POP.dust());"))
+edit("net/minecraft/client/multiplayer/ClientLevel",
+     ("		boolean v2 = this.effects().constantAmbientLight();\n		if (!v1) {", f"		boolean v2 = this.effects().constantAmbientLight();\n		if (!v1 || {MODS}NO_SHADING.isOn()) {{"),
+     ("	@Override\n	public float getShade(", f"""	@Override
+	public float getTimeOfDay(float v0) {{
+		long v1 = {MODS}SKY.time();
+		return v1 < 0L ? super.getTimeOfDay(v0) : this.dimensionType().timeOfDay(v1);
+	}}
+
+	@Override
+	public float getRainLevel(float v0) {{
+		return {MODS}SKY.dry() ? 0.0F : super.getRainLevel(v0);
+	}}
+
+	/** The sky is only painted dry: a trident still flies in the rain that there is. */
+	@Override
+	public boolean isRaining() {{
+		return super.getRainLevel(1.0F) > 0.2;
+	}}
+
+	@Override
+	public float getShade("""))
+edit("net/minecraft/client/renderer/LevelRenderer",
+     ("				VertexConsumer v53 = v22.getBuffer(RenderType.lines());\n", f"				VertexConsumer v53 = v22.getBuffer({MODS}OUTLINE.line());\n"),
+     ("v6.getZ() - v5, 0.0F, 0.0F, 0.0F, 0.4F);", f"v6.getZ() - v5, {MODS}OUTLINE.part(16), {MODS}OUTLINE.part(8), {MODS}OUTLINE.part(0), {MODS}OUTLINE.alpha());"))
+edit("net/minecraft/client/renderer/entity/EntityRenderDispatcher",  # not in the pictures of an entity in a menu: those have no shadow
+     ("			if (this.renderHitBoxes && !v0.isInvisible()", f"			boolean boxed = this.shouldRenderShadow && ({MODS}HITBOXES.draw(v0, v6, v7, v5) || {MODS}ELYTRA_HITBOX.draw(v0, v6, v7, v5));\n			if (!boxed && this.renderHitBoxes && !v0.isInvisible()"))
+edit("net/minecraft/client/renderer/RenderStateShard", *[
+     (f'		"{n}glint_texturing", () -> setupGlintTexturing({f}F), () -> RenderSystem.resetTextureMatrix()\n',
+      f'		"{n}glint_texturing", () -> {{\n			setupGlintTexturing({f}F);\n			{MODS}GLINT.begin();\n		}}, () -> {{\n			{MODS}GLINT.end();\n			RenderSystem.resetTextureMatrix();\n		}}\n') for n, f in (("", "8.0"), ("entity_", "0.16"))])
+edit("net/minecraft/client/renderer/entity/ItemRenderer",
+     ("				if (hasAnimatedTexture(v0) && v0.hasFoil()) {\n", f"				if (hasAnimatedTexture(v0) && v0.hasFoil() && !{MODS}GLINT.none(false)) {{\n"),
+     ("		return v3 ? VertexMultiConsumer.create(v0.getBuffer(v2 ? RenderType.armorGlint()", f"		return v3 && !{MODS}GLINT.none(true) ? VertexMultiConsumer.create(v0.getBuffer(v2 ? RenderType.armorGlint()"),
+     ("		if (v3) {\n			return Minecraft.useShaderTransparency()", f"		if (v3 && !{MODS}GLINT.none(false)) {{\n			return Minecraft.useShaderTransparency()"),
+     ("		return v3 ? VertexMultiConsumer.create(v0.getBuffer(v2 ? RenderType.glintDirect()", f"		return v3 && !{MODS}GLINT.none(false) ? VertexMultiConsumer.create(v0.getBuffer(v2 ? RenderType.glintDirect()"))
+edit("net/minecraft/client/renderer/entity/player/PlayerRenderer",
+     ("		ItemStack v2 = v0.getItemInHand(v1);\n		if (v2.isEmpty()) {\n", f"		if ({MODS}OLD.blocks(v0)) {{\n			return v1 == InteractionHand.MAIN_HAND ? HumanoidModel.ArmPose.BLOCK : HumanoidModel.ArmPose.EMPTY;\n		}}\n\n		ItemStack v2 = v0.getItemInHand(v1);\n		if (v2.isEmpty()) {{\n"))
+edit("net/minecraft/client/renderer/entity/layers/ItemInHandLayer",
+     ("		if (!v1.isEmpty()) {\n			v4.pushPose();", f"		if (!v1.isEmpty() && !{MODS}OLD.hides(v0, v1)) {{\n			v4.pushPose();"))
+edit("net/minecraft/client/renderer/ItemInHandRenderer",
+     ("			float v3 = v0.getAttackStrengthScale(1.0F);\n", f"			float v3 = {MODS}OLD.still() ? 1.0F : v0.getAttackStrengthScale(1.0F);\n"),
+     ("		if (!v0.isScoping()) {\n", f"		if (!v0.isScoping() && !(v3 == InteractionHand.OFF_HAND && {MODS}OLD.hides(v0, v5))) {{\n"),
+     ("				boolean v23 = v11 == HumanoidArm.RIGHT;\n				if (v0.isUsingItem()", f"""				boolean v23 = v11 == HumanoidArm.RIGHT;
+				if (v10 && {MODS}OLD.blocks(v0)) {{
+					this.applyItemArmTransform(v7, v11, v6);
+					if (v4 > 0.0F) {{
+						this.applyItemArmAttackTransform(v7, v11, v4);
+					}}
+
+					eaglercraftonline.mods.game.OldAnimations.pose(v7, v11);
+				}} else if (v0.isUsingItem()"""),
+     ("							this.applyEatTransform(v7, v1, v11, v5);\n							this.applyItemArmTransform(v7, v11, v6);\n",
+      f"							this.applyEatTransform(v7, v1, v11, v5);\n							this.applyItemArmTransform(v7, v11, v6);\n							if (v4 > 0.0F && {MODS}OLD.isOn()) {{\n								this.applyItemArmAttackTransform(v7, v11, v4);\n							}}\n\n"),
+     ("							this.applyItemArmTransform(v7, v11, v6);\n							v7.translate(v24 * -0.2785682F,", f"							this.applyItemArmTransform(v7, v11, v6);\n							if (v4 > 0.0F && {MODS}OLD.isOn()) {{\n								this.applyItemArmAttackTransform(v7, v11, v4);\n							}}\n\n							v7.translate(v24 * -0.2785682F,"))
+
+# --- emotes (eaglercraftonline/emotes): a player's body where the emote has it
+EMOTES = "eaglercraftonline.emotes."
+edit("net/minecraft/client/Options",
+     ('	public final KeyMapping keyFreelook = new KeyMapping("Freelook", 342, "key.categories.misc");\n',
+      '	public final KeyMapping keyFreelook = new KeyMapping("Freelook", 342, "key.categories.misc");\n	public final KeyMapping keyEmotes = new KeyMapping("Emote Wheel", 66, "key.categories.misc");\n	public String emoteSlices = "", emotesMet = "";\n	public boolean emoteFirstPerson;\n'),
+     ("			this.keyFreelook\n", "			this.keyFreelook,\n			this.keyEmotes\n"),
+     ('		this.lastMpIp = v0.process("lastServer", this.lastMpIp);\n',
+      '		this.lastMpIp = v0.process("lastServer", this.lastMpIp);\n		this.emoteSlices = v0.process("emoteSlices", this.emoteSlices);\n		this.emotesMet = v0.process("emotesMet", this.emotesMet);\n		this.emoteFirstPerson = v0.process("emoteFirstPerson", this.emoteFirstPerson);\n'))
+edit("net/minecraft/client/Minecraft",
+     ("		this.mouseHandler.turnPlayer();\n", f"		{EMOTES}Emotes.frame();\n		this.mouseHandler.turnPlayer();\n"))
+edit("net/minecraft/client/MouseHandler",
+     ("			int v5 = v1;\n			if (v4) {\n", f"			int v5 = v1;\n			if (v4 && {EMOTES}EmoteWheel.click(v5)) {{\n				return;\n			}}\n\n			if (v4) {{\n"),
+     (f"			if ({MODS}ZOOM.wheel(v2)) {{\n", f"			if ({EMOTES}EmoteWheel.scroll(v2) || {MODS}ZOOM.wheel(v2)) {{\n"),
+     ("		this.lastMouseEventTime = v0;\n", f"		this.lastMouseEventTime = v0;\n		if ({EMOTES}EmoteWheel.move(this.accumulatedDX, this.accumulatedDY)) {{\n			this.accumulatedDX = 0.0;\n			this.accumulatedDY = 0.0;\n			return;\n		}}\n\n"))
+edit("net/minecraft/client/renderer/GameRenderer",
+     ("				if (!this.minecraft.options.hideGui || this.minecraft.screen != null) {\n					this.renderItemActivationAnimation(",
+      f"				if ({EMOTES}EmoteWheel.isOpen()) {{\n					{EMOTES}EmoteWheel.draw(v10);\n					RenderSystem.clear(256, Minecraft.ON_OSX);\n				}} else if (!this.minecraft.options.hideGui || this.minecraft.screen != null) {{\n					this.renderItemActivationAnimation("))
+edit("net/minecraft/client/gui/screens/TitleScreen",
+     ("			this.minecraft.setScreen(new eaglercraftonline.mods.ModsScreen(this));\n			return true;\n		}\n",
+      f"			this.minecraft.setScreen(new eaglercraftonline.mods.ModsScreen(this));\n			return true;\n		}}\n\n		if (this.minecraft.options.keyEmotes.matches(key, scan)) {{\n			{EMOTES}EmoteWheel.openOver(this);\n			return true;\n		}}\n"),
+     ("	@Override\n	public boolean keyPressed(int key, int scan, int modifiers) {\n", """	/** The picture behind the menu, for what opens over it. */
+	public void eoBehind(GuiGraphics v0, int v1, int v2) {
+		v0.flush();
+		this.panorama.render(this.minecraft.getDeltaFrameTime(), 1.0F);
+		RenderSystem.enableBlend();
+		v0.blit(PANORAMA_OVERLAY, 0, 0, v1, v2, 0.0F, 0.0F, 16, 128, 16, 128);
+	}
+
+	@Override
+	public boolean keyPressed(int key, int scan, int modifiers) {
+"""))
+edit("net/minecraft/client/player/AbstractClientPlayer",
+     ("public abstract class AbstractClientPlayer extends Player {\n", f"public abstract class AbstractClientPlayer extends Player {{\n	/** The emote this player dances (Emotes puts it here), nearly always null. */\n	public {EMOTES}Dance eoDance;\n"))
+edit("net/minecraft/client/model/geom/ModelPart",  # Dancer bends the boxes
+     ("	private final List<ModelPart.Cube> cubes;", "	public final List<ModelPart.Cube> cubes;"),
+     ("		private final ModelPart.Polygon[] polygons;", "		public final ModelPart.Polygon[] polygons;"),
+     ("	static class Polygon {", "	public static class Polygon {"), ("	static class Vertex {", "	public static class Vertex {"))
+edit("net/minecraft/client/model/HumanoidModel",
+     ("	public boolean crouching;\n", f"	public boolean crouching;\n	/** Somebody dances: where the body is then. null: the boxes are where their angles say, like always. */\n	public {EMOTES}Pose eoPose;\n"),
+     ("		v0.crouching = this.crouching;\n", "		v0.crouching = this.crouching;\n		v0.eoPose = this.eoPose;\n"),
+     ("		this.getArm(v0).translateAndRotate(v1);\n", f"		if (this.eoPose != null) {{\n			{EMOTES}Dancer.hand(this, v0, v1);\n		}} else {{\n			this.getArm(v0).translateAndRotate(v1);\n		}}\n"),
+     ("	@Override\n	protected Iterable<ModelPart> headParts() {\n", f"""	@Override
+	public void renderToBuffer(PoseStack v0, com.mojang.blaze3d.vertex.VertexConsumer v1, int v2, int v3, float v4, float v5, float v6, float v7) {{
+		if (this.eoPose != null) {{
+			{EMOTES}Dancer.draw(this, v0, v1, v2, v3, v4, v5, v6, v7);
+		}} else {{
+			super.renderToBuffer(v0, v1, v2, v3, v4, v5, v6, v7);
+		}}
+	}}
+
+	@Override
+	protected Iterable<ModelPart> headParts() {{
+"""))
+edit("net/minecraft/client/model/PlayerModel",
+     ("	public final eaglercraftonline.Hats.Hat eoHat;\n", f"	public final eaglercraftonline.Hats.Hat eoHat;\n	/** What the player that is being drawn dances, or null. */\n	public {EMOTES}Dance eoDance;\n"),
+     ("		this.ear.x = 0.0F;\n", "		if (this.eoPose != null) {\n			this.ear.setRotation(0.0F, 0.0F, 0.0F);\n		}\n\n		this.ear.x = 0.0F;\n"),
+     ("		super.setupAnim(v0, v1, v2, v3, v4, v5);\n", "		super.setupAnim(v0, v1, v2, v3, v4, v5);\n		if (this.eoDance != null && this.eoPose == null) {\n			this.eoPose = this.eoDance.of(v0, this, v2);\n		}\n\n"),
+     ("		ModelPart v2 = this.getArm(v0);\n		if (this.slim) {\n", f"		ModelPart v2 = this.getArm(v0);\n		if (this.eoPose != null) {{\n			{EMOTES}Dancer.hand(this, v0, v1);\n		}} else if (this.slim) {{\n"))
+edit("net/minecraft/client/renderer/entity/player/PlayerRenderer",
+     ("		this.setModelProperties(v0);\n		super.render(v0, v1, v2, v3, v4, v5);\n	}\n", """		this.setModelProperties(v0);
+		this.model.eoPose = null;
+		this.model.eoDance = v0.eoDance;
+		super.render(v0, v1, v2, v3, v4, v5);
+		this.model.eoDance = null;
+		this.model.eoPose = null;
+	}
+
+	/** A dancer's arms and steps go further than the player's box. */
+	@Override
+	public boolean shouldRender(AbstractClientPlayer v0, net.minecraft.client.renderer.culling.Frustum v1, double v2, double v3, double v4) {
+		return super.shouldRender(v0, v1, v2, v3, v4) || v0.eoDance != null && v0.shouldRender(v2, v3, v4) && v1.isVisible(v0.getBoundingBox().inflate(1.4, 0.7, 1.4));
+	}
+"""))
+LAYERS = "net/minecraft/client/renderer/entity/layers/"
+BODY = f"					{EMOTES}Dancer.body(this.getParentModel(), v0);\n"
+edit(LAYERS + "CapeLayer", ("v0.pushPose();\n", "v0.pushPose();\n" + BODY))
+edit(LAYERS + "ElytraLayer", ("			v0.pushPose();\n", "			v0.pushPose();\n" + BODY[2:]))
+edit(LAYERS + "ParrotOnShoulderLayer", ("			v0.pushPose();\n", "			v0.pushPose();\n" + BODY[2:]))
+edit(LAYERS + "CustomHeadLayer", ("			this.getParentModel().getHead().translateAndRotate(v0);\n", f"			if (!{EMOTES}Dancer.head(this.getParentModel(), v0)) {{\n				this.getParentModel().getHead().translateAndRotate(v0);\n			}}\n\n"))
+edit(LAYERS + "Deadmau5EarsLayer",
+     ("				v0.pushPose();\n", f"				v0.pushPose();\n				if ({EMOTES}Dancer.head(this.getParentModel(), v0)) {{\n					v13 = v14 = 0.0F;\n				}}\n\n"))
+edit(LAYERS + "StuckInBodyLayer",
+     ("				v13.translateAndRotate(v0);\n", ""),
+     ("				v0.translate(v18, v19, v20);\n", f"				if (this.getParentModel().eoPose != null) {{\n					{EMOTES}Dancer.part(this.getParentModel(), v13, v19 * 16.0F, v0);\n				}} else {{\n					v13.translateAndRotate(v0);\n				}}\n\n				v0.translate(v18, v19, v20);\n"))

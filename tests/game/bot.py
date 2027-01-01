@@ -9,6 +9,11 @@ VERSION = os.environ.get("GAME_VERSION", "1.20.4")
 PROTOCOL = json.loads((Path(__file__).resolve().parents[2] / "versions" / VERSION / "version.json").read_text())["protocol"]
 # packet numbers in play. Before 764 there is no configuration step and no chunk batch.
 IDS = {
+    774: dict(alive=0x2B, ping=0x3B, gone=0x20, chat=(0x77, 0x21, 0x3F, 0x70, 0x6E), pos=0x46, batch=0x0B, chunk=0x2C, s_alive=0x1B, s_pong=0x2C, s_move=0x1D, s_command=6, s_chat=8, s_batch=0x0A),
+    773: dict(alive=0x2B, ping=0x3B, gone=0x20, chat=(0x77, 0x21, 0x3F, 0x70, 0x6E), pos=0x46, batch=0x0B, chunk=0x2C, s_alive=0x1B, s_pong=0x2C, s_move=0x1D, s_command=6, s_chat=8, s_batch=0x0A),  # read with scripts/dev/packet_numbers.py
+    769: dict(alive=0x27, ping=0x37, gone=0x1D, chat=(0x73, 0x1E, 0x3B, 0x6C, 0x6A), pos=0x42, batch=0x0C, chunk=0x28, s_alive=0x1A, s_pong=0x2B, s_move=0x1C, s_loaded=0x2A, s_command=5, s_chat=7, s_batch=9),
+    768: dict(alive=0x27, ping=0x37, gone=0x1D, chat=(0x73, 0x1E, 0x3B, 0x6C, 0x6A), pos=0x42, batch=0x0C, chunk=0x28, s_alive=0x1A, s_pong=0x29, s_move=0x1C, s_command=5, s_chat=7, s_batch=9),
+    767: dict(alive=0x26, ping=0x35, gone=0x1D, chat=(0x6C, 0x1E, 0x39, 0x65, 0x63), pos=0x40, batch=0x0C, chunk=0x27, s_alive=0x18, s_pong=0x27, s_move=0x1A),
     766: dict(alive=0x26, ping=0x35, gone=0x1D, chat=(0x6C, 0x1E, 0x39, 0x65, 0x63), pos=0x40, batch=0x0C, chunk=0x27, s_alive=0x18, s_pong=0x27, s_move=0x1A),
     765: dict(alive=0x24, ping=0x33, gone=0x1B, chat=(0x69, 0x1C, 0x37, 0x63, 0x61), pos=0x3E, batch=0x0C, chunk=0x25, s_alive=0x15, s_pong=0x24, s_move=0x17),
     764: dict(alive=0x24, ping=0x33, gone=0x1B, chat=(0x67, 0x1C, 0x37, 0x61, 0x5F), pos=0x3E, batch=0x0C, chunk=0x25, s_alive=0x14, s_pong=0x23, s_move=0x16),
@@ -59,7 +64,7 @@ def words(nbt):
     return " ".join(t.decode("utf8", "replace") for t in re.findall(rb"[\x20-\x7e\xc2-\xf4\x80-\xbf]{2,}", nbt))
 
 
-ABOUT = string("en_us") + bytes([4]) + varint(0) + b"\1" + bytes([127]) + varint(1) + b"\0\1"  # language, view distance and so on
+ABOUT = string("en_us") + bytes([4]) + varint(0) + b"\1" + bytes([127]) + varint(1) + b"\0\1" + (varint(0) if PROTOCOL >= 768 else b"")  # language, view distance and so on
 
 
 class Bot:
@@ -160,13 +165,18 @@ class Bot:
         elif pid in IDS["chat"]:
             self.heard.append(words(r.b[r.p:]))
         elif pid == IDS["pos"]:
-            x, y, z, yaw, pitch = struct.unpack(">dddff", r.take(32))
-            r.take(1)
+            n = r.varint() if PROTOCOL >= 768 else 0  # the number moved to the front
+            x, y, z = struct.unpack(">ddd", r.take(24))
+            if PROTOCOL < 768:
+                r.take(9)
+                n = r.varint()
             self.pos = [x, y, z]
             self.moved_back += 1
-            self.send(0, varint(r.varint()))
+            self.send(0, varint(n))
+            if self.moved_back == 1 and "s_loaded" in IDS:
+                self.send(IDS["s_loaded"])  # done loading
         elif pid == IDS["batch"]:
-            self.send(8 if PROTOCOL >= 766 else 7, struct.pack(">f", 9.0))
+            self.send(IDS.get("s_batch", 8 if PROTOCOL >= 766 else 7), struct.pack(">f", 9.0))
         elif pid == IDS["chunk"]:
             self.chunks += 1
 
@@ -191,11 +201,11 @@ class Bot:
 
     def command(self, text):
         if PROTOCOL >= 766:
-            return self.send(4, string(text))
+            return self.send(IDS.get("s_command", 4), string(text))
         self.send(4, string(text) + struct.pack(">qq", int(time.time() * 1000), 0) + varint(0) + varint(0) + b"\0\0\0")
 
     def chat(self, text):
-        self.send(6 if PROTOCOL >= 766 else 5, string(text) + struct.pack(">qq", int(time.time() * 1000), 0) + b"\0" + varint(0) + b"\0\0\0")
+        self.send(IDS.get("s_chat", 6 if PROTOCOL >= 766 else 5), string(text) + struct.pack(">qq", int(time.time() * 1000), 0) + b"\0" + varint(0) + b"\0\0\0" + (b"\0" if PROTOCOL >= 770 else b""))
 
     def step(self, dx, dz):
         x, y, z = self.pos
