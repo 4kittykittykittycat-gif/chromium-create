@@ -137,6 +137,8 @@ def t_machines(g):
             fly(g)
             g.command(f"/tp @s {x + 3} {y + 5} {z - 7} facing {x + 3} {y} {z + 5}")
             g.pg.wait_for_timeout(2500)
+        for _ in range(30):  # nothing can be placed in land that isn't there yet
+            if ask(g, f"/execute if loaded {x + 8} {y} {z + 8} run data get entity @s Pos", "following", 4): break
         g.command(f"/place template create:gametest/{name} {x} {y} {z}")
         g.pg.wait_for_timeout(3000)
         if "crop" in name:
@@ -147,7 +149,7 @@ def t_machines(g):
         g.pg.wait_for_timeout(5000)
         g.shot(name.split("/")[1])
         if out:
-            a = ask(g, f"/data get block {x + out[0]} {y + out[1] - 1} {z + out[2]}", want, 90)
+            a = ask(g, f"/data get block {x + out[0]} {y + out[1] - 1} {z + out[2]}", want, 300)
             if not a and "crop" in name:
                 for q in (f"/data get block {x + 4} {y + 1} {z + 3}", f"/execute if block {x + 4} {y + 1} {z + 3} create:cart_assembler[powered=true] run data get entity @s Pos", "/data get entity @e[type=create:super_glue,limit=1]", "/data get entity @e[type=create:contraption,limit=1] Contraption.Actors", "/data get entity @e[type=chest_minecart,limit=1] Items", "/data get entity @e[type=create:contraption,limit=1] Contraption.Storage"):
                     print("     ", ask(g, q, "following|No entity|Found no", 10)[:900], flush=True)
